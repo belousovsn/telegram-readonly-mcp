@@ -6,16 +6,18 @@ Private chats, bots, Saved Messages and everything in the blacklist are invisibl
 from __future__ import annotations
 
 import asyncio
+import functools
 import time
 from datetime import datetime, timedelta, timezone
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from telethon import errors, utils
 from telethon.tl.functions.messages import SearchGlobalRequest
 from telethon.tl.types import Channel, InputMessagesFilterEmpty, InputPeerEmpty
 
-from .core import Guard, chat_kind, load_session, make_client
+from .core import BlockedRequestError, Guard, NotConfiguredError, chat_kind, load_session, make_client
 
 mcp = MCPServer(
     "telegram-readonly",
@@ -164,7 +166,20 @@ def flood(e: errors.FloodWaitError) -> str:
     return f"Telegram asks to wait {e.seconds} s before the next request (FLOOD_WAIT). Try again later."
 
 
+def expected_errors(fn):
+    """Passes known failures to the AI as readable messages. Without this the SDK shows only
+    'Error executing tool', and the AI can't tell the user to run setup."""
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        try:
+            return await fn(*args, **kwargs)
+        except (NotConfiguredError, BlockedRequestError, ValueError, RuntimeError, errors.RPCError) as e:
+            raise ToolError(str(e)) from e
+    return wrapper
+
+
 @mcp.tool(annotations=RO)
+@expected_errors
 async def list_chats(query: str = "", limit: int = 100) -> str:
     """List the groups and channels available for search. query: part of a title or @username."""
     try:
@@ -189,6 +204,7 @@ async def list_chats(query: str = "", limit: int = 100) -> str:
 
 
 @mcp.tool(annotations=RO)
+@expected_errors
 async def search_messages(query: str, chat: str = "", days: int = 0, limit: int = 30) -> str:
     """Search messages by keywords.
 
@@ -217,6 +233,7 @@ async def search_messages(query: str, chat: str = "", days: int = 0, limit: int 
 
 
 @mcp.tool(annotations=RO)
+@expected_errors
 async def read_chat(chat: str, limit: int = 40, around_message_id: int = 0, before_message_id: int = 0) -> str:
     """Read messages of one group or channel in chronological order. Does not mark anything as read.
 

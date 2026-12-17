@@ -11,4 +11,5 @@ fi
 
 echo "Installing tg-readonly-mcp..."
 uv tool install --force --python 3.12 "$SOURCE"
+uv tool update-shell >/dev/null 2>&1 || true  # so that `tg-readonly-mcp` works in new terminal windows
 "$(uv tool dir --bin)/tg-readonly-mcp" setup
