@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+# never commit Telegram credentials or sessions
+.env
+session/
+session.txt
+config.json

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram read-only search · setup</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+    --accent: #1f6f5c; --accent-ink: #fff; --ok: #1f6f5c; --warn: #9a5b00; --err: #a3261b;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1d; --ink: #ecebe6; --muted: #9c9b95; --line: #34332f;
+            --accent: #5fb89f; --accent-ink: #0d1f1a; --ok: #5fb89f; --warn: #e0a54a; --err: #ef7b6f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 8px; }
+  h1 { font-size: 22px; margin: 0; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .lang button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; padding: 2px 6px; }
+  .lang button.on { color: var(--ink); font-weight: 600; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 20px 22px; margin-bottom: 14px; }
+  section h2 { font-size: 16px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+         border: 1px solid var(--line); font-size: 13px; color: var(--muted); flex: none; }
+  section.done .num { background: var(--ok); border-color: var(--ok); color: var(--accent-ink); }
+  section.locked { opacity: .5; }
+  section.locked .body { display: none; }
+  .status { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
+  section.done .status { color: var(--ok); }
+  .body { margin-top: 12px; }
+  p { margin: 8px 0; }
+  a { color: var(--accent); }
+  ol { padding-left: 20px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
+  td { border-top: 1px solid var(--line); padding: 6px 8px 6px 0; vertical-align: top; }
+  td:first-child { color: var(--muted); width: 38%; }
+  code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--bg);
+         border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  label.field { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+  input[type=text], input[type=password], input[type=search] {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); color: var(--ink); font: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  button.primary, button.secondary { border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+  button.secondary { background: none; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  .msg { font-size: 14px; }
+  .msg.err { color: var(--err); } .msg.ok { color: var(--ok); } .msg.warn { color: var(--warn); }
+  .qr { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; margin-top: 8px; }
+  .qr svg { width: 210px; height: 210px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .qr ol { flex: 1; min-width: 220px; }
+  .checks label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .checks label:first-child { border-top: 0; }
+  .checks .meta { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
+  .list { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; margin-top: 8px; }
+  details { margin-top: 12px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--muted); }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-size: 12px; }
+  h3 { font-size: 14px; margin: 16px 0 4px; }
+  .note { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 data-t="title"></h1>
+    <div class="lang"><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
+  </header>
+  <p class="lead" data-t="lead"></p>
+
+  <section id="s1">
+    <h2><span class="num">1</span><span data-t="s1"></span><span class="status"></span></h2>
+    <div class="body">
+      <p data-t="s1_why"></p>
+      <ol>
+        <li data-t="s1_a" data-html></li>
+        <li data-t="s1_b"></li>
+        <li data-t="s1_c"></li>
+      </ol>
+      <table>
+        <tr><td>App title</td><td><code>AI Reader</code></td></tr>
+        <tr><td>Short name</td><td><code id="shortname"></code></td></tr>
+        <tr><td>URL</td><td data-t="empty"></td></tr>
+        <tr><td>Platform</td><td><code>Desktop</code></td></tr>
+        <tr><td>Description</td><td><code>Personal read-only search in my channels</code></td></tr>
+      </table>
+      <p data-t="s1_d"></p>
+      <p class="note" data-t="s1_error"></p>
+      <label class="field" for="api_id">App api_id</label>
+      <input type="text" id="api_id" inputmode="numeric" autocomplete="off" placeholder="12345678">
+      <label class="field" for="api_hash">App api_hash</label>
+      <input type="password" id="api_hash" autocomplete="off" placeholder="0123456789abcdef0123456789abcdef">
+      <div class="row"><button class="primary" id="save_creds" data-t="save"></button><span class="msg" id="creds_msg"></span></div>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2><span class="num">2</span><span data-t="s2"></span><span class="status"></span></h2>
+    <div class="body">
+      <div id="login_start">
+        <p data-t="s2_why"></p>
+        <div class="row"><button class="primary" id="show_qr" data-t="show_qr"></button><span class="msg" id="qr_msg"></span></div>
+      </div>
+      <div id="login_qr" hidden>
+        <div class="qr">
+          <div id="qr_box"></div>
+          <ol>
+            <li data-t="s2_a"></li>
+            <li data-t="s2_b"></li>
+            <li data-t="s2_c"></li>
+          </ol>
+        </div>
+        <p class="note" data-t="s2_refresh"></p>
+      </div>
+      <div id="login_pw" hidden>
+        <p data-t="s2_pw"></p>
+        <input type="password" id="password" autocomplete="current-password">
+        <div class="row"><button class="primary" id="send_pw" data-t="continue"></button><span class="msg" id="pw_msg"></span></div>
+      </div>
+      <div id="login_done" hidden>
+        <p><span data-t="signed_in_as"></span> <b id="me"></b>. <span data-t="s2_devices"></span></p>
+        <div class="row"><button class="secondary" id="logout" data-t="logout"></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="num">3</span><span data-t="s3"></span><span class="status"></span></h2>
+    <div class="body">
+      <p data-t="s3_why"></p>
+      <div class="checks" id="apps"></div>
+      <div class="row"><button class="primary" id="save_apps" data-t="save"></button><span class="msg" id="apps_msg"></span></div>
+      <details><summary data-t="s3_manual"></summary><pre id="snippet"></pre></details>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2><span class="num">4</span><span data-t="s4"></span><span class="status"></span></h2>
+    <div class="body">
+      <p data-t="s4_why"></p>
+      <h3 data-t="folders"></h3>
+      <div class="checks" id="folders"></div>
+      <h3 data-t="chats"></h3>
+      <input type="search" id="chat_filter" data-tp="filter">
+      <div class="list checks" id="chats"></div>
+      <div class="row"><button class="primary" id="save_bl" data-t="save"></button><span class="msg" id="bl_msg"></span></div>
+      <p class="note"><span data-t="s4_file"></span> <code id="bl_path"></code></p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2><span class="num">5</span><span data-t="s5"></span></h2>
+    <div class="body">
+      <p data-t="s5_a"></p>
+      <p data-t="s5_b"></p>
+      <div class="row"><button class="primary" id="finish" data-t="finish"></button><span class="msg" id="finish_msg"></span></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const T = {
+  en: {
+    title: "Telegram read-only search", lead: "Lets your AI assistant search and read your Telegram groups and channels. Private chats and Saved Messages stay closed. Four steps, about five minutes.",
+    s1: "Telegram API key", s1_why: "Telegram lets third-party programs in only with a personal key. You create it once on Telegram's own site.",
+    s1_a: 'Open <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org</a> and sign in with your phone number. The code arrives in the Telegram app, not by SMS.',
+    s1_b: "If you see a form \"Create new application\", fill it in like this and press Create:",
+    s1_c: "If you already created an app earlier, the page shows its keys right away.",
+    s1_d: "Copy two values from the page that opens: App api_id (a number) and App api_hash (32 characters).",
+    s1_error: "If the site answers \"ERROR\" on Create, turn off VPN or ad blockers, or try another browser, and press Create again.",
+    empty: "leave empty", save: "Save", saved: "Saved", bad_id: "api_id is a number, check it", bad_hash: "api_hash is 32 characters of 0-9 and a-f",
+    s2: "Sign in to Telegram", s2_why: "You sign in with a QR code from the Telegram app on your phone. Your phone number and password are not needed here.",
+    show_qr: "Show QR code",
+    s2_a: "Open Telegram on your phone.", s2_b: "Settings → Devices → Link Desktop Device.", s2_c: "Point the camera at this code.",
+    s2_refresh: "The code refreshes by itself every 30 seconds.",
+    s2_pw: "Your account has a cloud password (two-step verification). Enter it to finish:",
+    continue: "Continue", wrong_password: "Wrong password", api_id_invalid: "Telegram does not accept this api_id and api_hash. Check step 1.",
+    signed_in_as: "Signed in as", s2_devices: "In Telegram this connection shows up under Settings → Devices as \"AI read-only search\". You can end it there at any time.",
+    logout: "Sign out and end the session",
+    s3: "Connect AI apps", s3_why: "Choose the apps that should see this tool. The setup adds it to their settings. Apps not found on this computer are greyed out.",
+    found: "found", not_found: "not found", connected: "connected", outdated: "old version, save to update", s3_manual: "Another app? Add this to its MCP settings",
+    apps_saved: "Saved. Restart the selected apps.",
+    s4: "Hidden chats", s4_why: "Private chats, bots and Saved Messages are always hidden. Here you can also hide whole folders or single groups and channels. You can change this later.",
+    folders: "Folders", chats: "Groups and channels", filter: "Filter by name", no_folders: "No folders in this account",
+    s4_file: "The list is kept in a text file, which you can also edit by hand:",
+    s5: "Done", s5_a: "Restart your AI app so it picks up the new tool.",
+    s5_b: "Then ask, for example: \"Find the latest posts about board game nights in my Telegram channels\".",
+    finish: "Close setup", closed: "Setup is closed. You can close this tab.",
+    done: "done", todo: "to do", loading: "Loading…", flood: "Telegram asks to wait (seconds): ", channel: "channel", group: "group",
+  },
+  ru: {
+    title: "Поиск по Telegram для AI", lead: "AI-ассистент сможет искать и читать ваши группы и каналы в Telegram. Личные чаты и «Избранное» остаются закрыты. Четыре шага, около пяти минут.",
+    s1: "Ключ Telegram API", s1_why: "Сторонние программы Telegram пускает только с личным ключом. Он создаётся один раз на сайте самого Telegram.",
+    s1_a: 'Откройте <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org</a> и войдите по номеру телефона. Код придёт в приложение Telegram, а не по SMS.',
+    s1_b: "Если откроется форма «Create new application», заполните её так и нажмите Create:",
+    s1_c: "Если приложение уже создавали раньше, страница сразу покажет его ключи.",
+    s1_d: "Скопируйте с открывшейся страницы два значения: App api_id (число) и App api_hash (32 символа).",
+    s1_error: "Если сайт отвечает «ERROR» на Create, выключите VPN или блокировщик рекламы либо откройте другой браузер и нажмите Create ещё раз.",
+    empty: "оставить пустым", save: "Сохранить", saved: "Сохранено", bad_id: "api_id — это число, проверьте его", bad_hash: "api_hash — 32 символа из 0-9 и a-f",
+    s2: "Вход в Telegram", s2_why: "Вход по QR-коду из приложения Telegram на телефоне. Номер телефона и пароль здесь не нужны.",
+    show_qr: "Показать QR-код",
+    s2_a: "Откройте Telegram на телефоне.", s2_b: "Настройки → Устройства → Подключить устройство.", s2_c: "Наведите камеру на этот код.",
+    s2_refresh: "Код сам обновляется каждые 30 секунд.",
+    s2_pw: "На аккаунте включён облачный пароль (двухэтапная проверка). Введите его, чтобы закончить вход:",
+    continue: "Продолжить", wrong_password: "Неверный пароль", api_id_invalid: "Telegram не принимает эти api_id и api_hash. Проверьте шаг 1.",
+    signed_in_as: "Вход выполнен:", s2_devices: "В Telegram это подключение видно в «Настройки → Устройства» как «AI read-only search». Его можно завершить там в любой момент.",
+    logout: "Выйти и завершить сессию",
+    s3: "Подключить AI-приложения", s3_why: "Отметьте приложения, которым будет доступен этот инструмент. Мастер пропишет его в их настройки. Приложения, которых нет на компьютере, отмечены серым.",
+    found: "найдено", not_found: "не найдено", connected: "подключено", outdated: "старая версия, сохраните для обновления", s3_manual: "Другое приложение? Добавьте это в его настройки MCP",
+    apps_saved: "Сохранено. Перезапустите отмеченные приложения.",
+    s4: "Скрытые чаты", s4_why: "Личные чаты, боты и «Избранное» скрыты всегда. Здесь можно скрыть ещё и целые папки или отдельные группы и каналы. Это можно поменять позже.",
+    folders: "Папки", chats: "Группы и каналы", filter: "Фильтр по названию", no_folders: "В аккаунте нет папок",
+    s4_file: "Список хранится в текстовом файле, его можно править и вручную:",
+    s5: "Готово", s5_a: "Перезапустите AI-приложение, чтобы оно увидело новый инструмент.",
+    s5_b: "Потом спросите, например: «Найди последние посты про игротеки в моих каналах Telegram».",
+    finish: "Закрыть настройку", closed: "Настройка закрыта. Вкладку можно закрыть.",
+    done: "готово", todo: "не сделано", loading: "Загрузка…", flood: "Telegram просит подождать (секунд): ", channel: "канал", group: "группа",
+  },
+};
+let lang = localStorage.getItem("lang") || (navigator.language.startsWith("ru") ? "ru" : "en");
+let state = null, chatData = null, polling = null;
+const $ = (id) => document.getElementById(id);
+const t = (k) => T[lang][k] ?? k;
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => {
+    if (el.hasAttribute("data-html")) el.innerHTML = t(el.dataset.t); else el.textContent = t(el.dataset.t);
+  });
+  document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
+  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
+  if (state) render();
+  if (chatData) renderChats();
+}
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "x-token": TOKEN, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function msg(id, text, kind = "") { const el = $(id); el.textContent = text; el.className = "msg " + kind; }
+function errText(r) {
+  if (r.error === "flood") return t("flood") + r.seconds;
+  if (r.error === "exception") return r.detail;
+  return t(r.error);
+}
+
+function setSection(id, done, locked) {
+  const s = $(id);
+  s.classList.toggle("done", !!done);
+  s.classList.toggle("locked", !!locked);
+  const st = s.querySelector(".status");
+  if (st) st.textContent = done ? t("done") : t("todo");
+}
+
+function render() {
+  const signed = state.signed_in;
+  setSection("s1", state.credentials, false);
+  setSection("s2", signed, !state.credentials);
+  const anyApp = state.apps.some((a) => a.installed);
+  setSection("s3", anyApp, false);
+  setSection("s4", signed && chatData !== null, !signed);
+  setSection("s5", false, !(signed && anyApp));
+  renderLogin();
+  renderApps();
+  $("snippet").textContent = state.snippet;
+  $("bl_path").textContent = state.data_dir;
+}
+
+function renderLogin() {
+  const L = state.login;
+  const show = (id, on) => ($(id).hidden = !on);
+  const done = state.signed_in;
+  show("login_done", done);
+  show("login_start", !done && (L.state === "idle" || L.state === "error"));
+  show("login_qr", !done && L.state === "waiting");
+  show("login_pw", !done && L.state === "password");
+  if (done) $("me").textContent = state.me || "";
+  if (L.state === "waiting" && L.svg) $("qr_box").innerHTML = L.svg;
+  if (L.state === "error") msg("qr_msg", t(L.error), "err");
+}
+
+function renderApps() {
+  const box = $("apps");
+  const checked = new Set([...box.querySelectorAll("input:checked")].map((i) => i.value));
+  const first = !box.dataset.ready;
+  box.innerHTML = "";
+  for (const a of state.apps) {
+    const l = document.createElement("label");
+    const on = first ? (a.installed || a.outdated) : checked.has(a.key);
+    const meta = a.installed ? t("connected") : a.outdated ? t("outdated") : a.detected ? t("found") : t("not_found");
+    l.innerHTML = `<input type="checkbox" value="${a.key}" ${on ? "checked" : ""}> <span>${a.name}</span><span class="meta">${meta}</span>`;
+    if (!a.detected && !a.installed) l.style.opacity = .55;
+    box.appendChild(l);
+  }
+  box.dataset.ready = "1";
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function renderChats() {
+  const f = $("folders");
+  f.innerHTML = chatData.folders.length ? "" : `<p class="note">${t("no_folders")}</p>`;
+  chatData.folders.forEach((x, i) => {
+    f.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-folder="${i}" ${x.blocked ? "checked" : ""}> <span>${esc(x.title)}</span></label>`);
+  });
+  const q = $("chat_filter").value.trim().toLowerCase();
+  const c = $("chats");
+  c.innerHTML = "";
+  chatData.chats.forEach((x, i) => {
+    if (q && !x.title.toLowerCase().includes(q) && !(x.username || "").toLowerCase().includes(q)) return;
+    c.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-chat="${i}" ${x.blocked ? "checked" : ""}> <span>${esc(x.title)}</span><span class="meta">${t(x.kind)}${x.username ? " · @" + esc(x.username) : ""}</span></label>`);
+  });
+}
+
+async function loadChats() {
+  if (!state.signed_in || chatData) return;
+  $("chats").innerHTML = `<p class="note">${t("loading")}</p>`;
+  const r = await api("/api/chats");
+  if (r.error) { msg("bl_msg", errText(r), "err"); return; }
+  chatData = r;
+  renderChats();
+  render();
+}
+
+async function refresh() {
+  state = await api("/api/state");
+  render();
+  loadChats();
+}
+
+function startPolling() {
+  clearInterval(polling);
+  polling = setInterval(async () => {
+    const L = await api("/api/qr/status");
+    state.login = L;
+    if (L.state === "done") { clearInterval(polling); await refresh(); return; }
+    if (L.state !== "waiting") clearInterval(polling);
+    renderLogin();
+  }, 1500);
+}
+
+document.querySelectorAll(".lang button").forEach((b) => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem("lang", lang); applyLang(); });
+$("shortname").textContent = "aireader" + Math.floor(1000 + Math.random() * 9000);
+
+$("save_creds").onclick = async () => {
+  const r = await api("/api/credentials", { api_id: $("api_id").value, api_hash: $("api_hash").value });
+  if (r.error) return msg("creds_msg", t(r.error === "api_id" ? "bad_id" : "bad_hash"), "err");
+  msg("creds_msg", t("saved"), "ok");
+  $("api_hash").value = "";
+  chatData = null;
+  await refresh();
+};
+
+$("show_qr").onclick = async () => {
+  msg("qr_msg", t("loading"));
+  const r = await api("/api/qr/start", {});
+  if (r.error && r.state !== "error") return msg("qr_msg", errText(r), "err");
+  msg("qr_msg", "");
+  state.login = r;
+  renderLogin();
+  if (r.state === "waiting") startPolling();
+};
+
+$("send_pw").onclick = async () => {
+  const r = await api("/api/password", { password: $("password").value });
+  $("password").value = "";
+  if (r.error) return msg("pw_msg", errText(r), "err");
+  await refresh();
+};
+
+$("logout").onclick = async () => {
+  await api("/api/logout", {});
+  chatData = null;
+  $("folders").innerHTML = ""; $("chats").innerHTML = "";
+  await refresh();
+};
+
+$("save_apps").onclick = async () => {
+  const selected = [...$("apps").querySelectorAll("input:checked")].map((i) => i.value);
+  const r = await api("/api/apps", { selected });
+  state.apps = r.apps;
+  if (r.errors.length) msg("apps_msg", r.errors.map((e) => `${e.name}: ${e.error}`).join("; "), "err");
+  else msg("apps_msg", t("apps_saved"), "ok");
+  render();
+};
+
+$("chat_filter").oninput = () => chatData && renderChats();
+$("folders").onchange = (e) => { const i = e.target.dataset.folder; if (i !== undefined) chatData.folders[i].blocked = e.target.checked; };
+$("chats").onchange = (e) => { const i = e.target.dataset.chat; if (i !== undefined) chatData.chats[i].blocked = e.target.checked; };
+
+$("save_bl").onclick = async () => {
+  const r = await api("/api/blacklist", {
+    folders: chatData.folders.filter((f) => f.blocked).map((f) => f.title),
+    chats: chatData.chats.filter((c) => c.blocked).map((c) => ({ id: c.id, title: c.title })),
+  });
+  msg("bl_msg", r.ok ? t("saved") : errText(r), r.ok ? "ok" : "err");
+};
+
+$("finish").onclick = async () => { await api("/api/finish", {}); msg("finish_msg", t("closed"), "ok"); };
+
+applyLang();
+refresh();
+</script>
+</body>
+</html>
