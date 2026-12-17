@@ -13,7 +13,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 Write-Host "Installing tg-readonly-mcp..."
 uv tool install --force --python 3.12 $source
 if ($LASTEXITCODE -ne 0) { throw "Installation failed" }
-uv tool update-shell 2>$null | Out-Null   # so that `tg-readonly-mcp` works in new terminal windows
+# So that `tg-readonly-mcp` works in new terminal windows. uv reports to stderr, which
+# Windows PowerShell 5.1 treats as an error under "Stop", hence the switch.
+$ErrorActionPreference = "Continue"
+uv tool update-shell *> $null
+$ErrorActionPreference = "Stop"
 
 $bin = (uv tool dir --bin).Trim()
 & (Join-Path $bin "tg-readonly-mcp.exe") setup
