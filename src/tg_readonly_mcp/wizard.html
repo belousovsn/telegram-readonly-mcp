@@ -3,166 +3,243 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Telegram read-only search · setup</title>
+<title>Telegram read-only search: setup</title>
 <style>
   :root {
-    --bg: #f6f6f4; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
-    --accent: #1f6f5c; --accent-ink: #fff; --ok: #1f6f5c; --warn: #9a5b00; --err: #a3261b;
-    --radius: 10px;
+    --bg: #f4f3ef; --card: #fff; --soft: #f8f7f4; --ink: #1d1d1b; --muted: #6b6a64; --line: #e2e0d9;
+    --accent: #1f6f5c; --accent-soft: #e6f1ed; --accent-ink: #fff; --err: #a3261b; --radius: 12px;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --card: #1f1f1d; --ink: #ecebe6; --muted: #9c9b95; --line: #34332f;
-            --accent: #5fb89f; --accent-ink: #0d1f1a; --ok: #5fb89f; --warn: #e0a54a; --err: #ef7b6f; }
+    :root { --bg: #151514; --card: #1e1e1c; --soft: #252522; --ink: #ecebe6; --muted: #9c9b95; --line: #33322e;
+            --accent: #5fb89f; --accent-soft: #1d2e29; --accent-ink: #0d1f1a; --err: #ef7b6f; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
-  header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 8px; }
-  h1 { font-size: 22px; margin: 0; }
-  .lead { color: var(--muted); margin: 0 0 24px; }
+  main { max-width: 680px; margin: 0 auto; padding: 28px 20px 48px; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .brand { font-weight: 600; font-size: 14px; color: var(--muted); }
   .lang button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; padding: 2px 6px; }
   .lang button.on { color: var(--ink); font-weight: 600; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-            padding: 20px 22px; margin-bottom: 14px; }
-  section h2 { font-size: 16px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
-  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
-         border: 1px solid var(--line); font-size: 13px; color: var(--muted); flex: none; }
-  section.done .num { background: var(--ok); border-color: var(--ok); color: var(--accent-ink); }
-  section.locked { opacity: .5; }
-  section.locked .body { display: none; }
-  .status { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
-  section.done .status { color: var(--ok); }
-  .body { margin-top: 12px; }
+
+  .steps { display: flex; gap: 6px; margin-bottom: 18px; }
+  .steps button { flex: 1; min-width: 0; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--muted); font: inherit; }
+  .steps button:disabled { cursor: default; }
+  .steps .bar { height: 4px; border-radius: 2px; background: var(--line); margin-bottom: 6px; transition: background .2s; }
+  .steps .lbl { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .steps .done .bar { background: var(--accent); }
+  .steps .cur .bar { background: var(--ink); }
+  .steps .cur { color: var(--ink); font-weight: 600; }
+  @media (max-width: 560px) { .steps .lbl { display: none; } }
+
+  .screen { display: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 26px 22px; }
+  .screen.on { display: block; animation: enter .22s ease-out; }
+  @keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .screen.on { animation: none; } }
+  .kicker { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  h1 { font-size: 22px; line-height: 1.3; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; }
+
+  .theses { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 6px; }
+  .theses.n3 { grid-template-columns: 1fr 1fr 1fr; }
+  @media (max-width: 560px) { .theses, .theses.n3 { grid-template-columns: 1fr; } }
+  .thesis { background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
+  .thesis b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .thesis span { font-size: 13px; color: var(--muted); }
+
+  .task { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-top: 12px; }
+  .task .n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft);
+             color: var(--accent); font-size: 12px; font-weight: 600; margin-right: 8px; }
+  .task > p:first-child { margin-top: 0; font-weight: 600; }
   p { margin: 8px 0; }
   a { color: var(--accent); }
-  ol { padding-left: 20px; margin: 8px 0; }
-  li { margin: 4px 0; }
-  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
-  td { border-top: 1px solid var(--line); padding: 6px 8px 6px 0; vertical-align: top; }
-  td:first-child { color: var(--muted); width: 38%; }
-  code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--bg);
-         border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
-  label.field { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
-  input[type=text], input[type=password], input[type=search] {
-    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px;
-    background: var(--card); color: var(--ink); font: inherit; }
-  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
-  button.primary, button.secondary { border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
-  button.secondary { background: none; color: var(--ink); border: 1px solid var(--line); }
-  button:disabled { opacity: .5; cursor: default; }
-  .msg { font-size: 14px; }
-  .msg.err { color: var(--err); } .msg.ok { color: var(--ok); } .msg.warn { color: var(--warn); }
-  .qr { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; margin-top: 8px; }
-  .qr svg { width: 210px; height: 210px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
-  .qr ol { flex: 1; min-width: 220px; }
-  .checks label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; }
-  .checks label:first-child { border-top: 0; }
-  .checks .meta { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
-  .list { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; margin-top: 8px; }
-  details { margin-top: 12px; font-size: 14px; }
-  summary { cursor: pointer; color: var(--muted); }
-  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-size: 12px; }
-  h3 { font-size: 14px; margin: 16px 0 4px; }
   .note { color: var(--muted); font-size: 13px; }
+
+  .fields { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 14px; margin-top: 8px; }
+  .fields .k { color: var(--muted); }
+  .fields code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--soft); border: 1px solid var(--line);
+                 border-radius: 5px; padding: 2px 6px; overflow-wrap: anywhere; }
+  .copy { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font: 12px system-ui, sans-serif; padding: 3px 8px; cursor: pointer; }
+  .copy.ok { color: var(--accent); border-color: var(--accent); }
+
+  label.field { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+  input[type=text], input[type=password], input[type=search] {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .nav { display: flex; gap: 10px; align-items: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .nav .spacer { flex: 1; }
+  .btn { border-radius: 8px; padding: 10px 18px; font: inherit; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--ink); }
+  a.btn { display: inline-block; text-decoration: none; margin-top: 4px; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.link { border: 0; color: var(--muted); padding: 10px 6px; }
+  #logout { margin-top: 8px; padding-left: 0; text-decoration: underline; }
+  .msg { font-size: 14px; margin-top: 10px; min-height: 1px; }
+  .msg.err { color: var(--err); } .msg.ok { color: var(--accent); }
+
+  .qr { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+  .qr .code svg { width: 220px; height: 220px; border-radius: 10px; border: 1px solid var(--line); background: #fff; display: block; }
+  .qr .code:empty { width: 220px; height: 220px; border-radius: 10px; background: var(--soft); }
+  .qr ol { flex: 1; min-width: 220px; padding-left: 20px; margin: 0; }
+  .qr li { margin: 6px 0; }
+  .success { display: flex; gap: 12px; align-items: center; background: var(--accent-soft); border-radius: 10px; padding: 14px 16px; }
+  .success .mark { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; flex: none; }
+
+  .checks label { display: flex; gap: 10px; align-items: center; padding: 9px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+  .checks label:first-child { border-top: 0; }
+  .checks input { width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+  .checks .meta { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; padding-left: 8px; }
+  .checks .dim { opacity: .55; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 999px;
+                 padding: 5px 12px; cursor: pointer; font-size: 14px; user-select: none; }
+  .chips label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .chips input { accent-color: var(--accent); margin: 0; }
+  .list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; margin-top: 8px; }
+  details { margin-top: 14px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--muted); }
+  pre { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-size: 12px; }
+  .prompts { display: grid; gap: 8px; }
+  .prompt { text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; color: var(--ink); cursor: pointer; }
+  .prompt small { display: block; color: var(--muted); font-size: 12px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <h1 data-t="title"></h1>
+  <div class="top">
+    <span class="brand" data-t="brand"></span>
     <div class="lang"><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
-  </header>
-  <p class="lead" data-t="lead"></p>
+  </div>
+  <nav class="steps" id="steps"></nav>
 
-  <section id="s1">
-    <h2><span class="num">1</span><span data-t="s1"></span><span class="status"></span></h2>
-    <div class="body">
-      <p data-t="s1_why"></p>
-      <ol>
-        <li data-t="s1_a" data-html></li>
-        <li data-t="s1_b"></li>
-        <li data-t="s1_c"></li>
-      </ol>
-      <table>
-        <tr><td>App title</td><td><code>AI Reader</code></td></tr>
-        <tr><td>Short name</td><td><code id="shortname"></code></td></tr>
-        <tr><td>URL</td><td data-t="empty"></td></tr>
-        <tr><td>Platform</td><td><code>Desktop</code></td></tr>
-        <tr><td>Description</td><td><code>Personal read-only search in my channels</code></td></tr>
-      </table>
-      <p data-t="s1_d"></p>
-      <p class="note" data-t="s1_error"></p>
-      <label class="field" for="api_id">App api_id</label>
-      <input type="text" id="api_id" inputmode="numeric" autocomplete="off" placeholder="12345678">
-      <label class="field" for="api_hash">App api_hash</label>
-      <input type="password" id="api_hash" autocomplete="off" placeholder="0123456789abcdef0123456789abcdef">
-      <div class="row"><button class="primary" id="save_creds" data-t="save"></button><span class="msg" id="creds_msg"></span></div>
+  <!-- 0. Welcome -->
+  <section class="screen" data-step="0">
+    <p class="kicker" data-t="k0"></p>
+    <h1 data-t="h0"></h1>
+    <div class="theses" data-theses="t0"></div>
+    <div class="nav"><span class="spacer"></span><button class="btn primary" data-next data-t="start"></button></div>
+  </section>
+
+  <!-- 1. API key -->
+  <section class="screen" data-step="1">
+    <p class="kicker" data-t="k1"></p>
+    <h1 data-t="h1"></h1>
+    <div class="theses" data-theses="t1"></div>
+    <div id="key_done" class="success" hidden><span class="mark">✓</span><span data-t="key_saved"></span></div>
+    <div id="key_form">
+      <div class="task">
+        <p><span class="n">1</span><span data-t="k1_a"></span></p>
+        <p data-t="k1_a2"></p>
+        <a class="btn" href="https://my.telegram.org/apps" target="_blank" rel="noopener" data-t="open_site"></a>
+      </div>
+      <div class="task">
+        <p><span class="n">2</span><span data-t="k1_b"></span></p>
+        <div class="fields" id="form_fields"></div>
+        <p class="note" data-t="k1_b2"></p>
+      </div>
+      <div class="task">
+        <p><span class="n">3</span><span data-t="k1_c"></span></p>
+        <label class="field" for="api_id">App api_id</label>
+        <input type="text" id="api_id" inputmode="numeric" autocomplete="off" placeholder="12345678">
+        <label class="field" for="api_hash">App api_hash</label>
+        <input type="password" id="api_hash" autocomplete="off" placeholder="0123456789abcdef0123456789abcdef">
+        <div class="msg" id="creds_msg"></div>
+      </div>
+    </div>
+    <div class="nav">
+      <button class="btn" data-back data-t="back"></button>
+      <button class="btn link" id="change_key" hidden data-t="change_key"></button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="save_creds" data-t="save_next"></button>
+      <button class="btn primary" id="next1" data-next hidden data-t="next"></button>
     </div>
   </section>
 
-  <section id="s2">
-    <h2><span class="num">2</span><span data-t="s2"></span><span class="status"></span></h2>
-    <div class="body">
-      <div id="login_start">
-        <p data-t="s2_why"></p>
-        <div class="row"><button class="primary" id="show_qr" data-t="show_qr"></button><span class="msg" id="qr_msg"></span></div>
+  <!-- 2. Sign in -->
+  <section class="screen" data-step="2">
+    <p class="kicker" data-t="k2"></p>
+    <h1 data-t="h2"></h1>
+    <div class="theses" data-theses="t2"></div>
+    <div class="task" id="login_qr" hidden>
+      <div class="qr">
+        <div class="code" id="qr_box"></div>
+        <ol>
+          <li data-t="k2_a"></li>
+          <li data-t="k2_b"></li>
+          <li data-t="k2_c"></li>
+        </ol>
       </div>
-      <div id="login_qr" hidden>
-        <div class="qr">
-          <div id="qr_box"></div>
-          <ol>
-            <li data-t="s2_a"></li>
-            <li data-t="s2_b"></li>
-            <li data-t="s2_c"></li>
-          </ol>
-        </div>
-        <p class="note" data-t="s2_refresh"></p>
-      </div>
-      <div id="login_pw" hidden>
-        <p data-t="s2_pw"></p>
-        <input type="password" id="password" autocomplete="current-password">
-        <div class="row"><button class="primary" id="send_pw" data-t="continue"></button><span class="msg" id="pw_msg"></span></div>
-      </div>
-      <div id="login_done" hidden>
-        <p><span data-t="signed_in_as"></span> <b id="me"></b>. <span data-t="s2_devices"></span></p>
-        <div class="row"><button class="secondary" id="logout" data-t="logout"></button></div>
-      </div>
+      <p class="note" data-t="k2_refresh"></p>
+    </div>
+    <div class="task" id="login_pw" hidden>
+      <p data-t="k2_pw"></p>
+      <input type="password" id="password" autocomplete="current-password">
+      <div class="msg" id="pw_msg"></div>
+    </div>
+    <div id="login_done" hidden>
+      <div class="success"><span class="mark">✓</span><span><span data-t="signed_in_as"></span> <b id="me"></b></span></div>
+      <button class="btn link" id="logout" data-t="logout"></button>
+    </div>
+    <div class="msg" id="qr_msg"></div>
+    <div class="nav">
+      <button class="btn" data-back data-t="back"></button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="show_qr" data-t="show_qr"></button>
+      <button class="btn primary" id="send_pw" hidden data-t="continue"></button>
+      <button class="btn primary" id="next2" data-next hidden data-t="next"></button>
     </div>
   </section>
 
-  <section id="s3">
-    <h2><span class="num">3</span><span data-t="s3"></span><span class="status"></span></h2>
-    <div class="body">
-      <p data-t="s3_why"></p>
-      <div class="checks" id="apps"></div>
-      <div class="row"><button class="primary" id="save_apps" data-t="save"></button><span class="msg" id="apps_msg"></span></div>
-      <details><summary data-t="s3_manual"></summary><pre id="snippet"></pre></details>
+  <!-- 3. Apps -->
+  <section class="screen" data-step="3">
+    <p class="kicker" data-t="k3"></p>
+    <h1 data-t="h3"></h1>
+    <div class="theses" data-theses="t3"></div>
+    <div class="task"><div class="checks" id="apps"></div></div>
+    <details><summary data-t="k3_manual"></summary><pre id="snippet"></pre></details>
+    <div class="msg" id="apps_msg"></div>
+    <div class="nav">
+      <button class="btn" data-back data-t="back"></button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="save_apps" data-t="save_next"></button>
     </div>
   </section>
 
-  <section id="s4">
-    <h2><span class="num">4</span><span data-t="s4"></span><span class="status"></span></h2>
-    <div class="body">
-      <p data-t="s4_why"></p>
-      <h3 data-t="folders"></h3>
-      <div class="checks" id="folders"></div>
-      <h3 data-t="chats"></h3>
-      <input type="search" id="chat_filter" data-tp="filter">
-      <div class="list checks" id="chats"></div>
-      <div class="row"><button class="primary" id="save_bl" data-t="save"></button><span class="msg" id="bl_msg"></span></div>
-      <p class="note"><span data-t="s4_file"></span> <code id="bl_path"></code></p>
+  <!-- 4. Hidden chats -->
+  <section class="screen" data-step="4">
+    <p class="kicker" data-t="k4"></p>
+    <h1 data-t="h4"></h1>
+    <div class="theses" data-theses="t4"></div>
+    <h2 data-t="folders"></h2>
+    <div class="chips" id="folders"></div>
+    <h2 data-t="chats"></h2>
+    <input type="search" id="chat_filter" data-tp="filter">
+    <div class="list checks" id="chats"></div>
+    <p class="note"><span data-t="k4_file"></span> <code id="bl_path"></code></p>
+    <div class="msg" id="bl_msg"></div>
+    <div class="nav">
+      <button class="btn" data-back data-t="back"></button>
+      <span class="spacer"></span>
+      <button class="btn link" data-next data-t="skip"></button>
+      <button class="btn primary" id="save_bl" data-t="save_next"></button>
     </div>
   </section>
 
-  <section id="s5">
-    <h2><span class="num">5</span><span data-t="s5"></span></h2>
-    <div class="body">
-      <p data-t="s5_a"></p>
-      <p data-t="s5_b"></p>
-      <div class="row"><button class="primary" id="finish" data-t="finish"></button><span class="msg" id="finish_msg"></span></div>
+  <!-- 5. Done -->
+  <section class="screen" data-step="5">
+    <p class="kicker" data-t="k5"></p>
+    <h1 data-t="h5"></h1>
+    <div class="theses" data-theses="t5"></div>
+    <h2 data-t="try"></h2>
+    <div class="prompts" id="prompts"></div>
+    <div class="msg" id="finish_msg"></div>
+    <div class="nav">
+      <button class="btn" data-back data-t="back"></button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="finish" data-t="finish"></button>
     </div>
   </section>
 </main>
@@ -171,77 +248,120 @@
 const TOKEN = "__TOKEN__";
 const T = {
   en: {
-    title: "Telegram read-only search", lead: "Lets your AI assistant search and read your Telegram groups and channels. Private chats and Saved Messages stay closed. Four steps, about five minutes.",
-    s1: "Telegram API key", s1_why: "Telegram lets third-party programs in only with a personal key. You create it once on Telegram's own site.",
-    s1_a: 'Open <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org</a> and sign in with your phone number. The code arrives in the Telegram app, not by SMS.',
-    s1_b: "If you see a form \"Create new application\", fill it in like this and press Create:",
-    s1_c: "If you already created an app earlier, the page shows its keys right away.",
-    s1_d: "Copy two values from the page that opens: App api_id (a number) and App api_hash (32 characters).",
-    s1_error: "If the site answers \"ERROR\" on Create, turn off VPN or ad blockers, or try another browser, and press Create again.",
-    empty: "leave empty", save: "Save", saved: "Saved", bad_id: "api_id is a number, check it", bad_hash: "api_hash is 32 characters of 0-9 and a-f",
-    s2: "Sign in to Telegram", s2_why: "You sign in with a QR code from the Telegram app on your phone. Your phone number and password are not needed here.",
+    brand: "Telegram read-only search", steps: ["About", "API key", "Sign in", "AI apps", "Hidden chats", "Done"],
+    start: "Start", back: "Back", next: "Next", save_next: "Save and continue", skip: "Skip", continue: "Continue",
+    k0: "Setup takes about five minutes", h0: "Let your AI assistant search your Telegram channels and groups",
+    t0: [["Search and read", "Ask the AI to find posts and discussions in chats you are a member of."],
+         ["Read-only", "The tool can't send, edit, delete or react. This is enforced in code."],
+         ["Private chats stay closed", "Private chats, bots and Saved Messages are never visible."],
+         ["You stay in control", "End the connection any time in Telegram, under Settings, Devices."]],
+    k1: "Step 1 of 4", h1: "Create a personal Telegram API key",
+    t1: [["Why", "Telegram lets third-party programs in only with a personal key."],
+         ["Once", "You create the key once, for free, on Telegram's own site."],
+         ["Stays here", "The key is saved only on this computer."]],
+    k1_a: "Sign in to my.telegram.org", k1_a2: "Use your phone number. The code arrives in the Telegram app, not by SMS.",
+    open_site: "Open my.telegram.org",
+    k1_b: "Open API development tools and fill in the form",
+    k1_b2: "Leave URL empty and press Create. If the site answers ERROR, turn off VPN or ad blockers, or try another browser. If you created an app before, the page shows its keys right away.",
+    k1_c: "Paste the two values from the page",
+    key_saved: "The API key is saved on this computer.", change_key: "Use another key",
+    bad_id: "api_id is a number. Check it.", bad_hash: "api_hash is 32 characters of 0-9 and a-f.",
+    k2: "Step 2 of 4", h2: "Sign in with a QR code",
+    t2: [["No phone number", "You scan a code with Telegram on your phone. No codes to type."],
+         ["A separate device", "The connection shows up in Devices as \"AI read-only search\"."],
+         ["Like a signed-in device", "The session file on this computer gives access to your account. Keep it private."]],
     show_qr: "Show QR code",
-    s2_a: "Open Telegram on your phone.", s2_b: "Settings → Devices → Link Desktop Device.", s2_c: "Point the camera at this code.",
-    s2_refresh: "The code refreshes by itself every 30 seconds.",
-    s2_pw: "Your account has a cloud password (two-step verification). Enter it to finish:",
-    continue: "Continue", wrong_password: "Wrong password", api_id_invalid: "Telegram does not accept this api_id and api_hash. Check step 1.",
-    signed_in_as: "Signed in as", s2_devices: "In Telegram this connection shows up under Settings → Devices as \"AI read-only search\". You can end it there at any time.",
-    logout: "Sign out and end the session",
-    s3: "Connect AI apps", s3_why: "Choose the apps that should see this tool. The setup adds it to their settings. Apps not found on this computer are greyed out.",
-    found: "found", not_found: "not found", connected: "connected", outdated: "old version, save to update", s3_manual: "Another app? Add this to its MCP settings",
-    apps_saved: "Saved. Restart the selected apps.",
-    s4: "Hidden chats", s4_why: "Private chats, bots and Saved Messages are always hidden. Here you can also hide whole folders or single groups and channels. You can change this later.",
-    folders: "Folders", chats: "Groups and channels", filter: "Filter by name", no_folders: "No folders in this account",
-    s4_file: "The list is kept in a text file, which you can also edit by hand:",
-    s5: "Done", s5_a: "Restart your AI app so it picks up the new tool.",
-    s5_b: "Then ask, for example: \"Find the latest posts about board game nights in my Telegram channels\".",
+    k2_a: "Open Telegram on your phone.", k2_b: "Go to Settings, Devices, Link Desktop Device.", k2_c: "Point the camera at the code.",
+    k2_refresh: "The code refreshes by itself every 30 seconds.",
+    k2_pw: "Your account has a cloud password (two-step verification). Enter it to finish signing in.",
+    signed_in_as: "Signed in as", logout: "Sign out and end the session",
+    wrong_password: "Wrong password.", api_id_invalid: "Telegram does not accept this api_id and api_hash. Go back to step 1.",
+    k3: "Step 3 of 4", h3: "Choose the AI apps that get the tool",
+    t3: [["Automatic", "The setup adds the tool to each app's MCP settings."],
+         ["Careful", "Other settings stay as they are, and a backup is made first."],
+         ["Any app", "Apps not listed can use the manual snippet below."]],
+    found: "found", not_found: "not found", connected: "connected", outdated: "old version, save to update",
+    k3_manual: "Another app? Add this to its MCP settings", need_app: "Tick at least one app.",
+    k4: "Step 4 of 4, optional", h4: "Hide chats the AI should never see",
+    t4: [["Always hidden", "Private chats, bots and Saved Messages need no setting."],
+         ["Folders and chats", "Hide a whole Telegram folder or single groups and channels."],
+         ["Change any time", "Open this setup again, or edit the text file by hand."]],
+    folders: "Folders", chats: "Groups and channels", filter: "Filter by name", no_folders: "No folders in this account.",
+    k4_file: "The list is kept in", loading: "Loading…",
+    k5: "All set", h5: "Restart your AI app and ask a question",
+    t5: [["Restart", "Close and open the AI app so it picks up the new tool."],
+         ["Ask in plain words", "Mention Telegram, a channel name or a topic."],
+         ["Come back any time", "Run tg-readonly-mcp setup to change apps or hidden chats."]],
+    try: "Try one of these (click to copy)",
+    prompts: ["Find the latest posts about board game nights in my Telegram channels",
+              "What did my Telegram groups say about apartment rent this month?",
+              "Summarize the last 30 posts in my favourite news channel"],
+    copied: "Copied", copy: "Copy",
     finish: "Close setup", closed: "Setup is closed. You can close this tab.",
-    done: "done", todo: "to do", loading: "Loading…", flood: "Telegram asks to wait (seconds): ", channel: "channel", group: "group",
+    channel: "channel", group: "group", flood: "Telegram asks to wait, seconds: ",
   },
   ru: {
-    title: "Поиск по Telegram для AI", lead: "AI-ассистент сможет искать и читать ваши группы и каналы в Telegram. Личные чаты и «Избранное» остаются закрыты. Четыре шага, около пяти минут.",
-    s1: "Ключ Telegram API", s1_why: "Сторонние программы Telegram пускает только с личным ключом. Он создаётся один раз на сайте самого Telegram.",
-    s1_a: 'Откройте <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org</a> и войдите по номеру телефона. Код придёт в приложение Telegram, а не по SMS.',
-    s1_b: "Если откроется форма «Create new application», заполните её так и нажмите Create:",
-    s1_c: "Если приложение уже создавали раньше, страница сразу покажет его ключи.",
-    s1_d: "Скопируйте с открывшейся страницы два значения: App api_id (число) и App api_hash (32 символа).",
-    s1_error: "Если сайт отвечает «ERROR» на Create, выключите VPN или блокировщик рекламы либо откройте другой браузер и нажмите Create ещё раз.",
-    empty: "оставить пустым", save: "Сохранить", saved: "Сохранено", bad_id: "api_id — это число, проверьте его", bad_hash: "api_hash — 32 символа из 0-9 и a-f",
-    s2: "Вход в Telegram", s2_why: "Вход по QR-коду из приложения Telegram на телефоне. Номер телефона и пароль здесь не нужны.",
+    brand: "Поиск по Telegram для AI", steps: ["О чём это", "Ключ API", "Вход", "AI-приложения", "Скрытые чаты", "Готово"],
+    start: "Начать", back: "Назад", next: "Дальше", save_next: "Сохранить и дальше", skip: "Пропустить", continue: "Продолжить",
+    k0: "Настройка займёт около пяти минут", h0: "AI-ассистент сможет искать по вашим каналам и группам в Telegram",
+    t0: [["Поиск и чтение", "Просите AI найти посты и обсуждения в чатах, где вы состоите."],
+         ["Только чтение", "Инструмент не может отправлять, править, удалять и ставить реакции. Это задано в коде."],
+         ["Личные чаты закрыты", "Личные чаты, боты и \"Избранное\" не видны никогда."],
+         ["Управляете вы", "Подключение можно завершить в любой момент в Telegram, в Настройках, Устройствах."]],
+    k1: "Шаг 1 из 4", h1: "Создайте личный ключ Telegram API",
+    t1: [["Зачем", "Сторонние программы Telegram пускает только с личным ключом."],
+         ["Один раз", "Ключ создаётся один раз и бесплатно, на сайте самого Telegram."],
+         ["Остаётся здесь", "Ключ сохраняется только на этом компьютере."]],
+    k1_a: "Войдите на my.telegram.org", k1_a2: "По номеру телефона. Код придёт в приложение Telegram, а не по SMS.",
+    open_site: "Открыть my.telegram.org",
+    k1_b: "Откройте API development tools и заполните форму",
+    k1_b2: "URL оставьте пустым и нажмите Create. Если сайт отвечает ERROR, выключите VPN или блокировщик рекламы либо откройте другой браузер. Если приложение уже создавали, страница сразу покажет его ключи.",
+    k1_c: "Вставьте два значения со страницы",
+    key_saved: "Ключ API сохранён на этом компьютере.", change_key: "Указать другой ключ",
+    bad_id: "api_id это число. Проверьте его.", bad_hash: "api_hash это 32 символа из 0-9 и a-f.",
+    k2: "Шаг 2 из 4", h2: "Войдите по QR-коду",
+    t2: [["Без номера телефона", "Код сканируется в Telegram на телефоне. Ничего вводить не нужно."],
+         ["Отдельное устройство", "Подключение видно в Устройствах как \"AI read-only search\"."],
+         ["Как вошедшее устройство", "Файл сессии на этом компьютере даёт доступ к аккаунту. Не передавайте его."]],
     show_qr: "Показать QR-код",
-    s2_a: "Откройте Telegram на телефоне.", s2_b: "Настройки → Устройства → Подключить устройство.", s2_c: "Наведите камеру на этот код.",
-    s2_refresh: "Код сам обновляется каждые 30 секунд.",
-    s2_pw: "На аккаунте включён облачный пароль (двухэтапная проверка). Введите его, чтобы закончить вход:",
-    continue: "Продолжить", wrong_password: "Неверный пароль", api_id_invalid: "Telegram не принимает эти api_id и api_hash. Проверьте шаг 1.",
-    signed_in_as: "Вход выполнен:", s2_devices: "В Telegram это подключение видно в «Настройки → Устройства» как «AI read-only search». Его можно завершить там в любой момент.",
-    logout: "Выйти и завершить сессию",
-    s3: "Подключить AI-приложения", s3_why: "Отметьте приложения, которым будет доступен этот инструмент. Мастер пропишет его в их настройки. Приложения, которых нет на компьютере, отмечены серым.",
-    found: "найдено", not_found: "не найдено", connected: "подключено", outdated: "старая версия, сохраните для обновления", s3_manual: "Другое приложение? Добавьте это в его настройки MCP",
-    apps_saved: "Сохранено. Перезапустите отмеченные приложения.",
-    s4: "Скрытые чаты", s4_why: "Личные чаты, боты и «Избранное» скрыты всегда. Здесь можно скрыть ещё и целые папки или отдельные группы и каналы. Это можно поменять позже.",
-    folders: "Папки", chats: "Группы и каналы", filter: "Фильтр по названию", no_folders: "В аккаунте нет папок",
-    s4_file: "Список хранится в текстовом файле, его можно править и вручную:",
-    s5: "Готово", s5_a: "Перезапустите AI-приложение, чтобы оно увидело новый инструмент.",
-    s5_b: "Потом спросите, например: «Найди последние посты про игротеки в моих каналах Telegram».",
+    k2_a: "Откройте Telegram на телефоне.", k2_b: "Зайдите в Настройки, Устройства, Подключить устройство.", k2_c: "Наведите камеру на код.",
+    k2_refresh: "Код сам обновляется каждые 30 секунд.",
+    k2_pw: "На аккаунте включён облачный пароль (двухэтапная проверка). Введите его, чтобы закончить вход.",
+    signed_in_as: "Вход выполнен:", logout: "Выйти и завершить сессию",
+    wrong_password: "Неверный пароль.", api_id_invalid: "Telegram не принимает эти api_id и api_hash. Вернитесь к шагу 1.",
+    k3: "Шаг 3 из 4", h3: "Выберите AI-приложения, которым нужен инструмент",
+    t3: [["Автоматически", "Мастер сам пропишет инструмент в настройки MCP каждого приложения."],
+         ["Аккуратно", "Остальные настройки не меняются, перед записью делается резервная копия."],
+         ["Любое приложение", "Для приложений не из списка есть готовый фрагмент настроек ниже."]],
+    found: "найдено", not_found: "не найдено", connected: "подключено", outdated: "старая версия, сохраните для обновления",
+    k3_manual: "Другое приложение? Добавьте это в его настройки MCP", need_app: "Отметьте хотя бы одно приложение.",
+    k4: "Шаг 4 из 4, по желанию", h4: "Скройте чаты, которые AI не должен видеть",
+    t4: [["Скрыто всегда", "Личные чаты, боты и \"Избранное\" отдельно скрывать не нужно."],
+         ["Папки и чаты", "Можно скрыть целую папку Telegram или отдельные группы и каналы."],
+         ["Меняется когда угодно", "Откройте настройку снова или поправьте текстовый файл вручную."]],
+    folders: "Папки", chats: "Группы и каналы", filter: "Фильтр по названию", no_folders: "В аккаунте нет папок.",
+    k4_file: "Список хранится в файле", loading: "Загрузка…",
+    k5: "Всё готово", h5: "Перезапустите AI-приложение и задайте вопрос",
+    t5: [["Перезапуск", "Закройте и откройте AI-приложение, чтобы оно увидело новый инструмент."],
+         ["Обычными словами", "Упомяните Telegram, название канала или тему."],
+         ["Вернуться можно всегда", "Команда tg-readonly-mcp setup снова откроет эту настройку."]],
+    try: "Попробуйте один из вопросов (нажмите, чтобы скопировать)",
+    prompts: ["Найди последние посты про игротеки в моих каналах Telegram",
+              "Что писали в моих группах Telegram про аренду квартир в этом месяце?",
+              "Перескажи последние 30 постов моего любимого новостного канала"],
+    copied: "Скопировано", copy: "Копировать",
     finish: "Закрыть настройку", closed: "Настройка закрыта. Вкладку можно закрыть.",
-    done: "готово", todo: "не сделано", loading: "Загрузка…", flood: "Telegram просит подождать (секунд): ", channel: "канал", group: "группа",
+    channel: "канал", group: "группа", flood: "Telegram просит подождать, секунд: ",
   },
 };
+const FORM = [["App title", "AI Reader"], ["Short name", "aireader" + Math.floor(1000 + Math.random() * 9000)],
+              ["Platform", "Desktop"], ["Description", "Personal read-only search in my channels"]];
+
 let lang = localStorage.getItem("lang") || (navigator.language.startsWith("ru") ? "ru" : "en");
-let state = null, chatData = null, polling = null;
+let state = null, chatData = null, polling = null, step = 0, maxSeen = 0;
 const $ = (id) => document.getElementById(id);
 const t = (k) => T[lang][k] ?? k;
-
-function applyLang() {
-  document.documentElement.lang = lang;
-  document.querySelectorAll("[data-t]").forEach((el) => {
-    if (el.hasAttribute("data-html")) el.innerHTML = t(el.dataset.t); else el.textContent = t(el.dataset.t);
-  });
-  document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
-  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
-  if (state) render();
-  if (chatData) renderChats();
-}
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function api(path, body) {
   const r = await fetch(path, {
@@ -252,97 +372,112 @@ async function api(path, body) {
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
-
 function msg(id, text, kind = "") { const el = $(id); el.textContent = text; el.className = "msg " + kind; }
-function errText(r) {
-  if (r.error === "flood") return t("flood") + r.seconds;
-  if (r.error === "exception") return r.detail;
-  return t(r.error);
+function errText(r) { return r.error === "flood" ? t("flood") + r.seconds : r.error === "exception" ? r.detail : t(r.error); }
+function show(id, on) { $(id).hidden = !on; }
+
+// ----- which steps are done -----
+const done = () => [
+  true,
+  !!state?.credentials,
+  !!state?.signed_in,
+  !!state?.apps.some((a) => a.installed),
+  maxSeen > 4,
+  false,
+];
+function reachable(i) { const d = done(); for (let k = 1; k < i && k <= 3; k++) if (!d[k]) return false; return true; }
+
+function renderSteps() {
+  const d = done();
+  $("steps").innerHTML = t("steps").map((name, i) =>
+    `<button data-go="${i}" class="${i === step ? "cur" : d[i] && (i > 0 || step > 0) ? "done" : ""}" ${reachable(i) ? "" : "disabled"}>
+       <div class="bar"></div><span class="lbl">${esc(name)}</span></button>`).join("");
 }
 
-function setSection(id, done, locked) {
-  const s = $(id);
-  s.classList.toggle("done", !!done);
-  s.classList.toggle("locked", !!locked);
-  const st = s.querySelector(".status");
-  if (st) st.textContent = done ? t("done") : t("todo");
+function go(i) {
+  if (!reachable(i)) return;
+  step = i; maxSeen = Math.max(maxSeen, i);
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", +s.dataset.step === i));
+  renderSteps();
+  if (i === 4) loadChats();
+  const first = document.querySelector(".screen.on input:not([type=checkbox]), .screen.on .btn.primary:not([hidden])");
+  if (first && i > 0) first.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
 }
 
+// ----- text -----
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+  document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
+  document.querySelectorAll("[data-theses]").forEach((el) => {
+    el.classList.toggle("n3", t(el.dataset.theses).length === 3);
+    el.innerHTML = t(el.dataset.theses).map(([h, s]) => `<div class="thesis"><b>${esc(h)}</b><span>${esc(s)}</span></div>`).join("");
+  });
+  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
+  $("form_fields").innerHTML = FORM.map(([k, v]) =>
+    `<span class="k">${k}</span><code>${esc(v)}</code><button class="copy" data-copy="${esc(v)}">${t("copy")}</button>`).join("");
+  $("prompts").innerHTML = t("prompts").map((p) => `<button class="prompt" data-copy="${esc(p)}">${esc(p)}<small>${t("copy")}</small></button>`).join("");
+  renderSteps();
+  if (state) render();
+  if (chatData) renderChats();
+}
+
+// ----- per-step rendering -----
 function render() {
-  const signed = state.signed_in;
-  setSection("s1", state.credentials, false);
-  setSection("s2", signed, !state.credentials);
-  const anyApp = state.apps.some((a) => a.installed);
-  setSection("s3", anyApp, false);
-  setSection("s4", signed && chatData !== null, !signed);
-  setSection("s5", false, !(signed && anyApp));
-  renderLogin();
-  renderApps();
+  const hasKey = state.credentials;
+  show("key_done", hasKey && !editingKey); show("key_form", !hasKey || editingKey);
+  show("save_creds", !hasKey || editingKey); show("next1", hasKey && !editingKey); show("change_key", hasKey && !editingKey);
+  renderLogin(); renderApps();
   $("snippet").textContent = state.snippet;
   $("bl_path").textContent = state.data_dir;
+  renderSteps();
 }
+let editingKey = false;
 
 function renderLogin() {
-  const L = state.login;
-  const show = (id, on) => ($(id).hidden = !on);
-  const done = state.signed_in;
-  show("login_done", done);
-  show("login_start", !done && (L.state === "idle" || L.state === "error"));
-  show("login_qr", !done && L.state === "waiting");
-  show("login_pw", !done && L.state === "password");
-  if (done) $("me").textContent = state.me || "";
+  const L = state.login, signed = state.signed_in;
+  show("login_done", signed); show("next2", signed);
+  show("login_qr", !signed && L.state === "waiting");
+  show("login_pw", !signed && L.state === "password"); show("send_pw", !signed && L.state === "password");
+  show("show_qr", !signed && (L.state === "idle" || L.state === "error"));
+  if (signed) $("me").textContent = state.me || "";
   if (L.state === "waiting" && L.svg) $("qr_box").innerHTML = L.svg;
-  if (L.state === "error") msg("qr_msg", t(L.error), "err");
+  msg("qr_msg", L.state === "error" ? t(L.error) : "", "err");
 }
 
 function renderApps() {
   const box = $("apps");
-  const checked = new Set([...box.querySelectorAll("input:checked")].map((i) => i.value));
-  const first = !box.dataset.ready;
-  box.innerHTML = "";
-  for (const a of state.apps) {
-    const l = document.createElement("label");
-    const on = first ? (a.installed || a.outdated) : checked.has(a.key);
+  const prev = box.dataset.ready ? new Set([...box.querySelectorAll("input:checked")].map((i) => i.value)) : null;
+  box.innerHTML = state.apps.map((a) => {
+    const on = prev ? prev.has(a.key) : a.installed || a.outdated;
     const meta = a.installed ? t("connected") : a.outdated ? t("outdated") : a.detected ? t("found") : t("not_found");
-    l.innerHTML = `<input type="checkbox" value="${a.key}" ${on ? "checked" : ""}> <span>${a.name}</span><span class="meta">${meta}</span>`;
-    if (!a.detected && !a.installed) l.style.opacity = .55;
-    box.appendChild(l);
-  }
+    return `<label class="${a.detected || a.installed ? "" : "dim"}"><input type="checkbox" value="${a.key}" ${on ? "checked" : ""}>
+            <span>${esc(a.name)}</span><span class="meta">${meta}</span></label>`;
+  }).join("");
   box.dataset.ready = "1";
 }
 
-function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-
 function renderChats() {
-  const f = $("folders");
-  f.innerHTML = chatData.folders.length ? "" : `<p class="note">${t("no_folders")}</p>`;
-  chatData.folders.forEach((x, i) => {
-    f.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-folder="${i}" ${x.blocked ? "checked" : ""}> <span>${esc(x.title)}</span></label>`);
-  });
+  $("folders").innerHTML = chatData.folders.length ? chatData.folders.map((x, i) =>
+    `<label><input type="checkbox" data-folder="${i}" ${x.blocked ? "checked" : ""}><span>${esc(x.title)}</span></label>`).join("")
+    : `<p class="note">${t("no_folders")}</p>`;
   const q = $("chat_filter").value.trim().toLowerCase();
-  const c = $("chats");
-  c.innerHTML = "";
-  chatData.chats.forEach((x, i) => {
-    if (q && !x.title.toLowerCase().includes(q) && !(x.username || "").toLowerCase().includes(q)) return;
-    c.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-chat="${i}" ${x.blocked ? "checked" : ""}> <span>${esc(x.title)}</span><span class="meta">${t(x.kind)}${x.username ? " · @" + esc(x.username) : ""}</span></label>`);
-  });
+  $("chats").innerHTML = chatData.chats.map((x, i) =>
+    q && !x.title.toLowerCase().includes(q) && !(x.username || "").toLowerCase().includes(q) ? "" :
+    `<label><input type="checkbox" data-chat="${i}" ${x.blocked ? "checked" : ""}><span>${esc(x.title)}</span>
+     <span class="meta">${t(x.kind)}${x.username ? ", @" + esc(x.username) : ""}</span></label>`).join("");
 }
 
 async function loadChats() {
-  if (!state.signed_in || chatData) return;
+  if (!state?.signed_in || chatData) return;
   $("chats").innerHTML = `<p class="note">${t("loading")}</p>`;
   const r = await api("/api/chats");
-  if (r.error) { msg("bl_msg", errText(r), "err"); return; }
-  chatData = r;
-  renderChats();
-  render();
+  if (r.error) return msg("bl_msg", errText(r), "err");
+  chatData = r; renderChats();
 }
 
-async function refresh() {
-  state = await api("/api/state");
-  render();
-  loadChats();
-}
+async function refresh() { state = await api("/api/state"); render(); }
 
 function startPolling() {
   clearInterval(polling);
@@ -355,25 +490,36 @@ function startPolling() {
   }, 1500);
 }
 
-document.querySelectorAll(".lang button").forEach((b) => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem("lang", lang); applyLang(); });
-$("shortname").textContent = "aireader" + Math.floor(1000 + Math.random() * 9000);
+// ----- actions -----
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("button, [data-go]");
+  if (!el) return;
+  if (el.dataset.lang) { lang = el.dataset.lang; localStorage.setItem("lang", lang); applyLang(); }
+  if (el.dataset.go !== undefined) go(+el.dataset.go);
+  if (el.hasAttribute("data-next")) go(step + 1);
+  if (el.hasAttribute("data-back")) go(step - 1);
+  if (el.dataset.copy) {
+    await navigator.clipboard.writeText(el.dataset.copy);
+    const label = el.querySelector("small") || el;
+    label.textContent = t("copied"); el.classList.add("ok");
+    setTimeout(() => { label.textContent = t("copy"); el.classList.remove("ok"); }, 1500);
+  }
+});
+
+$("change_key").onclick = () => { editingKey = true; render(); $("api_id").focus(); };
 
 $("save_creds").onclick = async () => {
   const r = await api("/api/credentials", { api_id: $("api_id").value, api_hash: $("api_hash").value });
   if (r.error) return msg("creds_msg", t(r.error === "api_id" ? "bad_id" : "bad_hash"), "err");
-  msg("creds_msg", t("saved"), "ok");
-  $("api_hash").value = "";
-  chatData = null;
-  await refresh();
+  msg("creds_msg", ""); $("api_hash").value = ""; editingKey = false; chatData = null;
+  await refresh(); go(2);
 };
 
 $("show_qr").onclick = async () => {
   msg("qr_msg", t("loading"));
   const r = await api("/api/qr/start", {});
   if (r.error && r.state !== "error") return msg("qr_msg", errText(r), "err");
-  msg("qr_msg", "");
-  state.login = r;
-  renderLogin();
+  state.login = r; renderLogin();
   if (r.state === "waiting") startPolling();
 };
 
@@ -383,21 +529,22 @@ $("send_pw").onclick = async () => {
   if (r.error) return msg("pw_msg", errText(r), "err");
   await refresh();
 };
+$("password").onkeydown = (e) => { if (e.key === "Enter") $("send_pw").click(); };
+$("api_hash").onkeydown = (e) => { if (e.key === "Enter") $("save_creds").click(); };
 
 $("logout").onclick = async () => {
   await api("/api/logout", {});
-  chatData = null;
-  $("folders").innerHTML = ""; $("chats").innerHTML = "";
+  chatData = null; $("folders").innerHTML = ""; $("chats").innerHTML = "";
   await refresh();
 };
 
 $("save_apps").onclick = async () => {
   const selected = [...$("apps").querySelectorAll("input:checked")].map((i) => i.value);
+  if (!selected.length) return msg("apps_msg", t("need_app"), "err");
   const r = await api("/api/apps", { selected });
-  state.apps = r.apps;
-  if (r.errors.length) msg("apps_msg", r.errors.map((e) => `${e.name}: ${e.error}`).join("; "), "err");
-  else msg("apps_msg", t("apps_saved"), "ok");
-  render();
+  state.apps = r.apps; renderApps(); renderSteps();
+  if (r.errors.length) return msg("apps_msg", r.errors.map((x) => `${x.name}: ${x.error}`).join("; "), "err");
+  msg("apps_msg", ""); go(4);
 };
 
 $("chat_filter").oninput = () => chatData && renderChats();
@@ -405,17 +552,30 @@ $("folders").onchange = (e) => { const i = e.target.dataset.folder; if (i !== un
 $("chats").onchange = (e) => { const i = e.target.dataset.chat; if (i !== undefined) chatData.chats[i].blocked = e.target.checked; };
 
 $("save_bl").onclick = async () => {
+  if (!chatData) return go(5);
   const r = await api("/api/blacklist", {
     folders: chatData.folders.filter((f) => f.blocked).map((f) => f.title),
     chats: chatData.chats.filter((c) => c.blocked).map((c) => ({ id: c.id, title: c.title })),
   });
-  msg("bl_msg", r.ok ? t("saved") : errText(r), r.ok ? "ok" : "err");
+  if (!r.ok) return msg("bl_msg", errText(r), "err");
+  go(5);
 };
 
-$("finish").onclick = async () => { await api("/api/finish", {}); msg("finish_msg", t("closed"), "ok"); };
+$("finish").onclick = async () => {
+  await api("/api/finish", {});
+  msg("finish_msg", t("closed"), "ok");
+  $("finish").disabled = true;
+};
 
-applyLang();
-refresh();
+// ----- start: open the first step that still needs work -----
+(async () => {
+  applyLang();
+  await refresh();
+  const d = done();
+  const first = [1, 2, 3].find((i) => !d[i]);
+  maxSeen = first ? 0 : 5;
+  go(first === undefined ? 5 : d[1] || d[2] ? first : 0);
+})();
 </script>
 </body>
 </html>
