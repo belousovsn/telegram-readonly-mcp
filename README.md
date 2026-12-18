@@ -56,11 +56,21 @@ The local archive is optional. Turn it on with `tg-readonly-mcp archive --days 3
 
 `tg-readonly-mcp archive` shows the size of the archive, and `tg-readonly-mcp archive --delete` deletes it and turns it off. Messages edited or deleted in Telegram after they reached the archive stay in the archive as they were.
 
+## Morning paper
+
+The morning paper is a page with the main stories of the last day from your chats, built from the local archive. Ask the assistant to make the paper. It reads the messages of the last 24 hours, groups them into 8 to 20 stories across chats and writes a headline, a short summary and key points for each. A story about the same news in three channels becomes one story. Each story lists the messages it is based on, with links to them in Telegram. Stories you need to act on soon, such as a sign-up with few places left, are listed at the top.
+
+When several channels see the same news differently, the story says how each of them sees it. For a large story the assistant also reads the comments under the most discussed post: the story says whether commenters agree or how they split, and quotes 2 to 4 comments with the most reactions. Comments are read with the `read_comments` tool, which works even if you are not in the channel's discussion group.
+
+Run `tg-readonly-mcp paper` to open the page in the browser. It works on 127.0.0.1, so only your computer can open it, and it closes after 30 minutes without reading.
+
+The page records which stories you saw, which you opened, how long you read them and which sources you followed, in `~/.tg-readonly-mcp/paper.sqlite3`. This version doesn't learn from the record yet. `tg-readonly-mcp paper --stats` shows the record for the latest edition.
+
 ## How safe it is for the account owner
 
 The tool connects to Telegram the same way Telegram Desktop does, as a separate device of your account. The device shows up in Telegram under Settings, Devices as "AI read-only search", and you can end it there at any time. After you end it, the tool has no access until you sign in again.
 
-Read-only access is enforced in code, so it does not depend on the AI behaving well. The client has a fixed list of 17 Telegram API methods it is allowed to call, and each of them either reads data or keeps the connection working (see `ALLOWED_REQUESTS` in [core.py](src/tg_readonly_mcp/core.py)). Any other request, e.g., sending a message, marking a chat as read or changing your online status, is refused before it leaves your computer, and tests check that.
+Read-only access is enforced in code, so it does not depend on the AI behaving well. The client has a fixed list of 18 Telegram API methods it is allowed to call, and each of them either reads data or keeps the connection working (see `ALLOWED_REQUESTS` in [core.py](src/tg_readonly_mcp/core.py)). Any other request, e.g., sending a message, marking a chat as read or changing your online status, is refused before it leaves your computer, and tests check that.
 
 Private chats stay closed in two ways. Global search asks Telegram for results from groups only and from channels only, so it doesn't request private chats at all. On top of that, every result and every chat lookup goes through a filter that drops private chats, bots, Saved Messages and anything in your blacklist.
 
@@ -91,6 +101,8 @@ The setup wizard is a local web page at 127.0.0.1 that only your computer can op
 | `tg-readonly-mcp archive --days 30` | Turns on the local archive, or changes how many days it keeps, and downloads what is missing. |
 | `tg-readonly-mcp archive` | Shows the size of the archive and the chats with the most messages. |
 | `tg-readonly-mcp archive --delete` | Deletes the archive and turns it off. |
+| `tg-readonly-mcp paper` | Opens the latest edition of the morning paper in the browser. |
+| `tg-readonly-mcp paper --stats` | Shows which stories of the latest edition were shown, opened and read. |
 | `tg-readonly-mcp logout` | Ends the Telegram session and deletes it from the computer. |
 | `tg-readonly-mcp login-phone` | Signs in in the terminal with phone number and code, if QR login doesn't work for you. |
 | `tg-readonly-mcp serve` | Runs the MCP server. AI apps call this command, and you don't need to run it yourself. |

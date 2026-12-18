@@ -26,7 +26,7 @@ from telethon.tl.types import (
     MessageMediaPhoto,
 )
 
-from . import archive
+from . import archive, paper
 from .core import (
     BlockedRequestError,
     Guard,
@@ -622,6 +622,174 @@ async def download_media(chat: str, message_id: int, max_mb: int = 50) -> list[s
         return out
     except errors.FloodWaitError as e:
         return [flood(e)]
+
+
+async def chat_signals() -> dict[int, dict]:
+    """What the user's own behaviour in Telegram says about each visible chat."""
+    current, fs = await current_chats(), await folders()
+    now = datetime.now(timezone.utc)
+    out = {}
+    for cid, d in current.items():
+        until = getattr(getattr(d.dialog, "notify_settings", None), "mute_until", None)
+        if isinstance(until, int):
+            until = datetime.fromtimestamp(until, timezone.utc)
+        out[cid] = {"unread": d.unread_count, "muted": bool(until and until > now),
+                    "folders": chat_folders(d.entity, fs)}
+    return out
+
+
+async def refresh_counts(hours: int, budget: float = 60) -> None:
+    """Takes fresh views, reactions and comment counts of the last channel posts from Telegram:
+    the archive got them when a post was new, before anyone reacted. Only channels: in groups
+    the counts say little, and each chat costs a request that Telegram rate-limits."""
+    client, _ = await ready()
+    current = await current_chats()
+    db = archive.connect()
+    if db is None:
+        return
+    deadline = time.time() + budget
+    try:
+        by_chat: dict[int, list[int]] = {}
+        for cid, mid in db.execute("SELECT chat_id, id FROM messages WHERE date >= ? AND text != ''",
+                                   (int(time.time()) - hours * 3600,)):
+            by_chat.setdefault(cid, []).append(mid)
+        for cid, ids in by_chat.items():
+            e = current[cid].entity if cid in current else None
+            if not (isinstance(e, Channel) and e.broadcast):
+                continue
+            if time.time() > deadline:
+                return
+            msgs = await client.get_messages(e, ids=sorted(ids)[-30:])  # as many as the material shows
+            archive.set_counts(db, cid, [(m.id, *archive.counts(m)) for m in msgs if m])
+    finally:
+        db.close()
+
+
+@mcp.tool(annotations=RO, structured_output=False)
+@expected_errors
+async def read_comments(chat: str, message_id: int, limit: int = 40) -> str:
+    """Read the comments under a channel post, the ones with the most reactions first.
+
+    chat: the channel: title, @username, t.me link or id. message_id: the post.
+    limit: how many comments to show, up to 150. Up to 300 newest comments are read and sorted.
+    The comments are kept in the local archive, so save_edition can quote them.
+    """
+    try:
+        client, guard = await ready()
+        entity = await resolve(chat)
+        if not (isinstance(entity, Channel) and entity.broadcast):
+            raise ValueError("Comments are only under channel posts. In a group, read the replies with "
+                             "read_chat around_message_id.")
+        post = await client.get_messages(entity, ids=message_id)
+        if not post:
+            raise ValueError(f"Post {message_id} not found in this channel")
+        if not (post.replies and post.replies.comments):
+            raise ValueError(f"Post {message_id} has no comments: the channel has no discussion group")
+        rows = []
+        async for m in client.iter_messages(entity, reply_to=message_id, limit=300):
+            if getattr(m, "action", None):
+                continue
+            text = (m.message or "").strip() or (f"[{media_kind(m)}]" if m.media else "")
+            if text:
+                sender = utils.get_display_name(m.sender) if m.sender else None
+                rows.append((m.id, int(m.date.timestamp()), sender, text, archive.reaction_count(m)))
+        db = archive.connect()
+        if db is not None:
+            try:
+                archive.save_comments(db, utils.get_peer_id(entity), message_id, rows)
+            finally:
+                db.close()
+        total = post.replies.replies
+        top = sorted(rows, key=lambda r: (-r[4], r[1]))[:max(1, min(limit, 150))]
+        head = (f"{total} comments under post {message_id} of {utils.get_display_name(entity)} "
+                f"(chat id {utils.get_peer_id(entity)}). Read {len(rows)} newest, shown by reactions:\n"
+                f"Post: {(post.message or '')[:300]}\n\n")
+        lines = [f"[comment {mid} · {re_} reactions · {datetime.fromtimestamp(d).strftime('%d.%m %H:%M')}"
+                 + (f" · {s}" if s else "") + f"] {t[:500]}" for mid, d, s, t, re_ in top]
+        return notes(guard) + head + ("\n".join(lines) or "No comments")
+    except errors.FloodWaitError as e:
+        return flood(e)
+
+
+@mcp.tool(annotations=RO, structured_output=False)
+@expected_errors
+async def paper_material(hours: int = 24) -> str:
+    """Raw material for the morning paper: the last messages from the local archive, by chat.
+
+    Then write the edition and pass it to save_edition. How to write it:
+    - Group messages into 8-20 stories by subject, across chats: the same news in three channels
+      is one story. Leave out what is noise for this user (ads, greetings, chatter).
+    - size 3 for the 1-3 stories the user most likely cares about, 2 for notable ones, 1 for the
+      rest. Judge by the signals: a chat with few unread messages is one the user reads; muted
+      chats and chats with thousands unread matter less. If you can read the user's notes (for
+      Sergey: the Obsidian vault Brain, notes/Задачи.md and notes/Решения.md), use what they say
+      the user is busy with.
+    - headline: short and concrete, like a newspaper ("Hobby Games привезли «Манчкина»").
+      summary: one or two sentences for the tile. theses: 2-6 short facts with names, dates and
+      numbers. body: a paragraph instead of theses when one source tells the whole story.
+    - urgent: true when the user has to act soon (sign-up with few places, a sale ending, an event
+      tomorrow); until: the date it stops mattering, e.g. "21.12".
+    - sources: every story lists the messages it is based on, as chat id and message ids.
+    - takes: when channels see the same news differently, one sentence per channel on how it sees
+      it, with the chat id and id of its post. Only where the views really differ.
+    - For a large story whose posts have many comments (the counts in brackets), call
+      read_comments for the post with the most. Then discussion: one or two sentences on what most
+      commenters say, or how they split and roughly in what share. quotes: 2-4 comments with the
+      most reactions that show the main positions, as chat_id, post_id and id from read_comments.
+      Never quote a comment you have not read there.
+    - Write in the user's language. Calm tone, no advice on what the user should do.
+    hours: how far back to look; 24 for a daily edition.
+    """
+    try:
+        await update_archive()
+        await refresh_counts(max(1, min(hours, 24 * 7)))
+        return paper.material(await chat_signals(), load_profile(), max(1, min(hours, 24 * 7)))
+    except errors.FloodWaitError as e:
+        return flood(e)
+
+
+class PaperSource(BaseModel):
+    chat_id: int = Field(description="chat id as in paper_material")
+    ids: list[int] = Field(description="message ids from that chat")
+
+
+class PaperTake(BaseModel):
+    chat_id: int = Field(description="the channel whose view this is")
+    id: int = Field(description="its post the view is taken from")
+    text: str = Field(description="one sentence: how this channel sees the news")
+
+
+class PaperQuote(BaseModel):
+    chat_id: int = Field(description="the channel, as in read_comments")
+    post_id: int
+    id: int = Field(description="comment id from read_comments")
+
+
+class PaperStory(BaseModel):
+    headline: str
+    summary: str = ""
+    theses: list[str] = []
+    body: str = ""
+    topic: str = Field("", description="a topic from the chat profile, shown above the headline")
+    size: int = Field(1, description="1 small, 2 medium, 3 large")
+    urgent: bool = False
+    until: str = Field("", description="for urgent stories: the date it stops mattering")
+    sources: list[PaperSource] = []
+    takes: list[PaperTake] = Field([], description="how different channels see the news")
+    discussion: str = Field("", description="what commenters agree on, or how they split")
+    quotes: list[PaperQuote] = Field([], description="comments with the most reactions, read with read_comments")
+
+
+@mcp.tool(annotations=LOCAL_WRITE, structured_output=False)
+@expected_errors
+async def save_edition(stories: list[PaperStory], title: str = "") -> str:
+    """Save an edition of the morning paper written from paper_material. Writes only local files.
+    The user reads it with `tg-readonly-mcp paper`, which opens the page in the browser."""
+    eid, problems = paper.save_edition(title, [s.model_dump() for s in stories])
+    msg = f"Saved edition {eid} with {len(stories)} stories. The user opens it with: tg-readonly-mcp paper"
+    if problems:
+        msg += "\nSources not found, left out:\n" + "\n".join(problems[:20])
+    return msg
 
 
 def run():

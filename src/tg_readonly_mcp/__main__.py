@@ -1,10 +1,11 @@
-"""Command line: tg-readonly-mcp [setup|serve|status|archive|login-phone|logout]."""
+"""Command line: tg-readonly-mcp [setup|serve|status|archive|paper|login-phone|logout]."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import sys
+from datetime import datetime
 
 from . import __version__
 
@@ -93,6 +94,24 @@ async def _archive(days: int | None, delete: bool) -> int:
     return 0
 
 
+def _paper_stats() -> int:
+    from . import paper
+
+    ed = paper.get_edition()
+    if ed is None:
+        print("No editions yet.")
+        return 0
+    titles = {s["id"]: s["headline"] for s in ed["stories"]}
+    print(f"Edition {ed['id']}, {datetime.fromtimestamp(ed['created']):%Y-%m-%d %H:%M}")
+    print(f"{'shown':>6} {'opened':>6} {'sec':>5} {'links':>5}  story")
+    stats = {r["story"]: r for r in paper.reading_stats(ed["id"])}
+    for sid, headline in titles.items():
+        r = stats.get(sid, {})
+        print(f"{r.get('shown') or 0:>6} {r.get('opened') or 0:>6} {int(r.get('seconds') or 0):>5} "
+              f"{r.get('clicks') or 0:>5}  {headline}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tg-readonly-mcp", description="Read-only Telegram search for AI assistants (MCP).")
     p.add_argument("--version", action="version", version=__version__)
@@ -105,6 +124,10 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("archive", help="local message archive: show it, fill it or delete it")
     a.add_argument("--days", type=int, help="keep the last N days; downloads what is missing")
     a.add_argument("--delete", action="store_true", help="delete the archive and turn it off")
+    pp = sub.add_parser("paper", help="open the morning paper in the browser")
+    pp.add_argument("--no-browser", action="store_true")
+    pp.add_argument("--port", type=int)
+    pp.add_argument("--stats", action="store_true", help="show what was opened in the latest edition")
     sub.add_parser("login-phone", help="sign in in the terminal with phone number instead of QR")
     sub.add_parser("logout", help="end the Telegram session and delete it")
     args = p.parse_args(argv)
@@ -117,6 +140,15 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_status())
     if args.cmd == "archive":
         return asyncio.run(_archive(args.days, args.delete))
+    if args.cmd == "paper":
+        if args.stats:
+            return _paper_stats()
+        from .paper import serve as serve_paper
+        try:
+            asyncio.run(serve_paper(open_browser=not args.no_browser, port=args.port))
+        except KeyboardInterrupt:
+            pass
+        return 0
     if args.cmd == "login-phone":
         return asyncio.run(_login_phone())
     if args.cmd == "logout":

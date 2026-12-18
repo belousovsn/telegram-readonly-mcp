@@ -120,6 +120,8 @@ ALLOWED_REQUESTS = frozenset({
     "SearchGlobalRequest",
     # downloading attached photos and files; asked without cdn_supported, so no CDN requests follow
     "GetFileRequest",
+    # comments under channel posts, read from the channel's discussion group
+    "GetRepliesRequest",
 })
 
 

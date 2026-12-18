@@ -65,6 +65,11 @@ CREATE TABLE IF NOT EXISTS messages(
     UNIQUE(chat_id, id)
 );
 CREATE INDEX IF NOT EXISTS messages_date ON messages(chat_id, date);
+-- comments under channel posts; chat_id is the channel, id is the comment in its discussion group
+CREATE TABLE IF NOT EXISTS comments(
+    chat_id INTEGER, post_id INTEGER, id INTEGER, date INTEGER, sender TEXT, text TEXT, reactions INTEGER,
+    PRIMARY KEY(chat_id, post_id, id)
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(stems, content='', tokenize='unicode61 remove_diacritics 2');
 """
 
@@ -78,6 +83,10 @@ def connect(create: bool = False) -> sqlite3.Connection | None:
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
+    cols = {r[1] for r in db.execute("PRAGMA table_info(messages)")}
+    for col in ("views", "reactions", "replies"):  # counts added after the first version
+        if col not in cols:
+            db.execute(f"ALTER TABLE messages ADD COLUMN {col} INTEGER")
     return db
 
 
@@ -112,7 +121,8 @@ def _delete_rows(db, where: str, args: tuple) -> int:
 
 def _insert(db, chat_id: int, rows: list[tuple]) -> None:
     for (mid, date, sender, text, media, reply_to) in rows:
-        cur = db.execute("INSERT OR IGNORE INTO messages VALUES(?,?,?,?,?,?,?)",
+        cur = db.execute("INSERT OR IGNORE INTO messages(chat_id, id, date, sender, text, media, reply_to) "
+                         "VALUES(?,?,?,?,?,?,?)",
                          (chat_id, mid, date, sender, text, media, reply_to))
         if cur.rowcount:
             db.execute("INSERT INTO words(rowid, stems) VALUES(?, ?)", (cur.lastrowid, stems(f"{text} {media}")))
@@ -182,6 +192,8 @@ async def sync(client, dialogs: list, allowed, days: int, label, deadline: float
             db.commit()
             res.chats += 1
             res.added += len(rows)
+        db.execute("DELETE FROM comments WHERE chat_id NOT IN (SELECT id FROM chats)")
+        db.commit()
         return res
     finally:
         db.close()
@@ -201,6 +213,31 @@ def _row(m, chat, label) -> tuple | None:
         sender = m.post_author
     reply = getattr(m.reply_to, "reply_to_msg_id", None) if m.reply_to else None
     return (m.id, int(m.date.timestamp()), sender, text, media, reply)
+
+
+def reaction_count(m) -> int:
+    r = getattr(m, "reactions", None)
+    return sum(x.count for x in r.results) if r and r.results else 0
+
+
+def counts(m) -> tuple[int | None, int, int | None]:
+    """Views, reactions and comments (replies) of a message, as Telegram shows them now."""
+    replies = m.replies.replies if getattr(m, "replies", None) else None
+    return getattr(m, "views", None), reaction_count(m), replies
+
+
+def set_counts(db, chat_id: int, rows: list[tuple]) -> None:
+    """rows: (message id, views, reactions, replies)"""
+    db.executemany("UPDATE messages SET views = ?, reactions = ?, replies = ? WHERE chat_id = ? AND id = ?",
+                   [(v, r, c, chat_id, mid) for mid, v, r, c in rows])
+    db.commit()
+
+
+def save_comments(db, chat_id: int, post_id: int, rows: list[tuple]) -> None:
+    """rows: (comment id, date, sender, text, reactions)"""
+    db.executemany("INSERT OR REPLACE INTO comments VALUES(?,?,?,?,?,?,?)",
+                   [(chat_id, post_id, *r) for r in rows])
+    db.commit()
 
 
 def search(db, query: str, chat_ids: set[int] | None, since: int | None, limit: int) -> list[sqlite3.Row]:

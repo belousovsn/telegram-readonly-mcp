@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Утренняя газета</title>
+<style>
+  :root {
+    --paper: #f6f3ec; --ink: #1b1a17; --muted: #6f6a60; --rule: #d9d3c6; --soft: #ece7dc;
+    --accent: #9b3a1e; --link: #1f5f8b;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #161513; --ink: #ebe7de; --muted: #9a958a; --rule: #34312b; --soft: #211f1b;
+            --accent: #e08a6a; --link: #7fb3d9; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px 64px; }
+
+  /* masthead */
+  header.mast { text-align: center; padding: 30px 0 14px; border-bottom: 3px double var(--ink); }
+  .mast h1 { font: 700 clamp(34px, 5vw, 54px)/1.05 var(--serif); margin: 0; letter-spacing: -0.01em; }
+  .dateline { display: flex; justify-content: space-between; gap: 16px; margin-top: 12px; padding-top: 8px;
+              border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+
+  /* "to act on" strip */
+  .soon { margin: 18px 0 4px; padding: 10px 0 12px; border-bottom: 1px solid var(--rule); }
+  .soon h2 { font: 600 13px/1.4 var(--sans); color: var(--accent); margin: 0 0 6px; }
+  .soon ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  .soon a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); }
+  .soon a:hover { border-color: var(--ink); }
+  .soon .when { color: var(--accent); font-size: 13px; margin-left: 6px; }
+
+  /* front page grid */
+  .front { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-flow: row dense; gap: 0 28px; margin-top: 8px; }
+  .tile { grid-column: span 4; display: block; color: inherit; text-decoration: none; padding: 18px 0 20px;
+          border-bottom: 1px solid var(--rule); cursor: pointer; }
+  .tile.s3 { grid-column: span 8; grid-row: span 2; border-bottom: 2px solid var(--ink); }
+  .tile.s2 { grid-column: span 4; }
+  .tile:hover h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .tile:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
+  .kicker { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .kicker .urgent { color: var(--accent); font-weight: 600; }
+  .tile h3 { font: 700 20px/1.22 var(--serif); margin: 0 0 8px; }
+  .tile.s2 h3 { font-size: 25px; }
+  .tile.s3 h3 { font-size: clamp(30px, 3.6vw, 40px); line-height: 1.12; margin-bottom: 12px; }
+  .tile p.sum { margin: 0 0 10px; color: var(--ink); }
+  .tile.s1 p.sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; }
+  .tile.s3 p.sum { font: 19px/1.5 var(--serif); }
+  .tile ul.theses { margin: 0 0 10px; padding-left: 18px; }
+  .tile ul.theses li { margin: 2px 0; }
+  .meta { font-size: 13px; color: var(--muted); }
+  @media (max-width: 900px) {
+    .tile, .tile.s2 { grid-column: span 6; }
+    .tile.s3 { grid-column: span 12; grid-row: auto; }
+  }
+  @media (max-width: 600px) {
+    .wrap { padding: 0 18px 48px; }
+    .tile, .tile.s2, .tile.s3 { grid-column: span 12; }
+    .dateline { flex-direction: column; align-items: center; gap: 2px; }
+  }
+
+  /* story page */
+  .story { max-width: 720px; margin: 0 auto; padding-top: 22px; }
+  .back { background: none; border: 0; padding: 0; font: 14px var(--sans); color: var(--link); cursor: pointer; }
+  .story h2 { font: 700 clamp(30px, 4.4vw, 44px)/1.12 var(--serif); margin: 14px 0 14px; }
+  .story .lead { font: 21px/1.5 var(--serif); margin: 0 0 18px; }
+  .story ul.theses { padding-left: 20px; margin: 0 0 18px; }
+  .story ul.theses li { margin: 6px 0; }
+  .story .body { font: 18px/1.65 var(--serif); margin: 0 0 18px; white-space: pre-line; }
+  .toggle { background: none; border: 1px solid var(--rule); border-radius: 6px; padding: 7px 12px; font: 14px var(--sans);
+            color: var(--ink); cursor: pointer; margin-top: 6px; }
+  .toggle:hover { border-color: var(--muted); }
+  .sources { margin-top: 14px; display: none; }
+  .sources.on { display: block; }
+  .src { padding: 14px 0; border-top: 1px solid var(--rule); }
+  .src .head { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .src .head b { color: var(--ink); font-weight: 600; }
+  .src p { margin: 0 0 6px; font-size: 15px; }
+  .src a { color: var(--link); font-size: 14px; }
+
+  .story h3 { font: 600 13px/1.4 var(--sans); color: var(--muted); margin: 26px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .takes { list-style: none; margin: 0 0 8px; padding: 0; }
+  .takes li { margin: 0 0 10px; }
+  .takes b { font-weight: 600; }
+  .takes a, .quote a { color: var(--link); font-size: 13px; margin-left: 6px; white-space: nowrap; }
+  .discussion { font: 18px/1.6 var(--serif); margin: 0 0 12px; }
+  .quote { margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 3px solid var(--rule); }
+  .quote p { margin: 0 0 4px; font-size: 15px; }
+  .quote .who { font-size: 13px; color: var(--muted); }
+
+  .others { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
+  .others a { color: var(--link); margin-right: 12px; }
+  .others a.cur { color: var(--ink); text-decoration: none; font-weight: 600; }
+  .empty { text-align: center; color: var(--muted); padding: 80px 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <h1 id="title">Утренняя газета</h1>
+    <div class="dateline"><span id="date"></span><span id="count"></span></div>
+  </header>
+  <main id="front"></main>
+  <article id="story" class="story" hidden></article>
+  <nav id="others" class="others" hidden></nav>
+</div>
+<script>
+const TOKEN = "__TOKEN__";
+const RU = (navigator.language || "ru").toLowerCase().startsWith("ru");
+const T = RU ? {
+  title: "Утренняя газета", stories: n => `${n} ${plural(n, ["сюжет", "сюжета", "сюжетов"])}`,
+  chats: n => `${n} ${plural(n, ["чат", "чата", "чатов"])}`, sources: n => `${n} ${plural(n, ["источник", "источника", "источников"])}`,
+  soon: "Успеть", until: d => `до ${d}`, urgent: "срочно", back: "← К выпуску", show: n => `Показать источники (${n})`,
+  hide: "Скрыть источники", open: "Открыть в Telegram ↗", earlier: "Прошлые выпуски:",
+  takes: "Как оценивают каналы", comments: "В комментариях", post: "пост ↗", reacts: n => `${n} ${plural(n, ["реакция", "реакции", "реакций"])}`,
+  empty: "Выпусков пока нет. Попросите ассистента собрать газету.", media: "вложение",
+} : {
+  title: "Morning paper", stories: n => `${n} stories`, chats: n => `${n} chats`, sources: n => `${n} sources`,
+  soon: "To act on", until: d => `until ${d}`, urgent: "urgent", back: "← Back to the edition", show: n => `Show sources (${n})`,
+  hide: "Hide sources", open: "Open in Telegram ↗", earlier: "Earlier editions:",
+  takes: "How channels see it", comments: "In the comments", post: "post ↗", reacts: n => `${n} reactions`,
+  empty: "No editions yet. Ask the assistant to make the paper.", media: "attachment",
+};
+function plural(n, f) { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? f[0] : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? f[1] : f[2]; }
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmtDate = (ts, o) => new Date(ts * 1000).toLocaleString(RU ? "ru-RU" : "en-GB", o);
+
+// ----- reading log: what was shown, opened, read for how long, which sources were clicked -----
+const session = Math.random().toString(36).slice(2, 12);
+let edition = null, queue = [];
+function log(kind, story = "", value = 0, chat_id = null) {
+  queue.push({ts: Math.floor(Date.now() / 1000), edition: edition?.id || 0, story, kind, value, chat_id});
+}
+function flush(beacon = false) {
+  if (!queue.length) return;
+  const body = JSON.stringify({session, events: queue.splice(0)});
+  if (beacon && navigator.sendBeacon) navigator.sendBeacon(`/api/events?t=${TOKEN}`, new Blob([body], {type: "text/plain"}));
+  else fetch("/api/events", {method: "POST", headers: {"x-token": TOKEN}, body}).catch(() => {});
+}
+setInterval(() => flush(), 10000);
+setInterval(() => { if (document.visibilityState === "visible") log("heartbeat"); }, 60000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { closeStory(false); flush(true); }
+});
+
+const seen = new Set(), timers = new Map();
+const observer = new IntersectionObserver(entries => {
+  for (const e of entries) {
+    const id = e.target.dataset.id;
+    if (e.isIntersecting && !seen.has(id)) {
+      timers.set(id, setTimeout(() => { seen.add(id); log("impression", id); }, 1000));
+    } else if (!e.isIntersecting) { clearTimeout(timers.get(id)); }
+  }
+}, {threshold: 0.6});
+
+// ----- rendering -----
+function chatsOf(s) { return new Set(s.sources.map(x => x.chat_id)).size; }
+function metaLine(s) {
+  const parts = [];
+  if (s.sources.length) parts.push(T.sources(s.sources.length));
+  if (chatsOf(s) > 1) parts.push(T.chats(chatsOf(s)));
+  return parts.join(" · ");
+}
+function kicker(s) {
+  const bits = [];
+  if (s.urgent) bits.push(`<span class="urgent">${s.until ? esc(T.until(s.until)) : T.urgent}</span>`);
+  if (s.topic) bits.push(esc(s.topic));
+  return bits.length ? `<p class="kicker">${bits.join(" · ")}</p>` : "";
+}
+
+function renderFront() {
+  const st = edition.stories;
+  const order = [...st].sort((a, b) => b.size - a.size);  // large stories first, then the grid fills gaps
+  const urgent = st.filter(s => s.urgent);
+  let html = "";
+  if (urgent.length) {
+    html += `<section class="soon"><h2>${T.soon}</h2><ul>` + urgent.map(s =>
+      `<li><a href="#${s.id}">${esc(s.headline)}</a>${s.until ? `<span class="when">${esc(T.until(s.until))}</span>` : ""}</li>`
+    ).join("") + `</ul></section>`;
+  }
+  html += `<section class="front">` + order.map(s => {
+    const sum = s.summary || s.theses[0] || "";
+    const theses = s.size === 3 && s.theses.length ? `<ul class="theses">${s.theses.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "";
+    return `<a class="tile s${s.size}" href="#${s.id}" data-id="${s.id}">${kicker(s)}<h3>${esc(s.headline)}</h3>` +
+      (sum ? `<p class="sum">${esc(sum)}</p>` : "") + theses + `<div class="meta">${metaLine(s)}</div></a>`;
+  }).join("") + `</section>`;
+  $("#front").innerHTML = html;
+  document.querySelectorAll(".tile").forEach(t => observer.observe(t));
+}
+
+function tgLink(url, chat, text) {
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener" data-chat="${chat}">${text}</a>` : "";
+}
+function extras(s) {
+  let html = "";
+  const takes = s.takes || [], quotes = s.quotes || [];
+  if (takes.length) html += `<h3>${T.takes}</h3><ul class="takes">` + takes.map(t =>
+    `<li><b>${esc(t.chat)}:</b> ${esc(t.text)}${tgLink(t.url, t.chat_id, T.post)}</li>`).join("") + `</ul>`;
+  if (s.discussion || quotes.length) {
+    html += `<h3>${T.comments}</h3>` + (s.discussion ? `<p class="discussion">${esc(s.discussion)}</p>` : "");
+    html += quotes.map(q => `<blockquote class="quote"><p>${esc(q.text)}</p><div class="who">` +
+      [q.sender && esc(q.sender), q.reactions ? T.reacts(q.reactions) : "", esc(q.chat)].filter(Boolean).join(" · ") +
+      tgLink(q.url, q.chat_id, "↗") + `</div></blockquote>`).join("");
+  }
+  return html;
+}
+
+let openStory = null, openedAt = 0;
+function closeStory(rerender = true) {
+  if (openStory) { log("close", openStory, Date.now() - openedAt); openStory = null; }
+  if (rerender) { $("#story").hidden = true; $("#front").hidden = false; }
+}
+function showStory(id) {
+  const s = edition.stories.find(x => x.id === id);
+  if (!s) return;
+  closeStory(false);
+  openStory = id; openedAt = Date.now(); log("open", id);
+  const srcs = s.sources.map(x => `<div class="src"><div class="head"><b>${esc(x.chat)}</b> · ${fmtDate(x.date, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}` +
+    (x.sender ? ` · ${esc(x.sender)}` : "") + `</div>` +
+    `<p>${x.media ? `[${esc(x.media)}] ` : ""}${esc(x.excerpt)}</p>` +
+    (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" data-chat="${x.chat_id}">${T.open}</a>` : "") + `</div>`).join("");
+  $("#story").innerHTML = `<button class="back" id="back">${T.back}</button>${kicker(s)}<h2>${esc(s.headline)}</h2>` +
+    (s.summary ? `<p class="lead">${esc(s.summary)}</p>` : "") +
+    (s.theses.length ? `<ul class="theses">${s.theses.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "") +
+    (s.body ? `<p class="body">${esc(s.body)}</p>` : "") + extras(s) +
+    (s.sources.length ? `<button class="toggle" id="toggle">${T.show(s.sources.length)}</button><div class="sources" id="sources">${srcs}</div>` : "");
+  $("#front").hidden = true; $("#story").hidden = false; window.scrollTo(0, 0);
+  $("#back").onclick = () => { history.pushState(null, "", location.pathname + location.search); closeStory(); };
+  const tg = $("#toggle");
+  if (tg) tg.onclick = () => {
+    const box = $("#sources"), on = box.classList.toggle("on");
+    tg.textContent = on ? T.hide : T.show(s.sources.length);
+    if (on) log("sources", id);
+  };
+  document.querySelectorAll("#story .takes a, #story .quote a").forEach(a => a.onclick = () => log("source_click", id, 0, Number(a.dataset.chat)));
+  document.querySelectorAll("#sources a").forEach(a => a.onclick = () => log("source_click", id, 0, Number(a.dataset.chat)));
+}
+function route() { const id = location.hash.slice(1); id ? showStory(id) : closeStory(); }
+window.addEventListener("hashchange", route);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && openStory) { history.pushState(null, "", location.pathname + location.search); closeStory(); } });
+
+async function load(id) {
+  const r = await fetch("/api/edition" + (id ? `?id=${id}` : ""), {headers: {"x-token": TOKEN}});
+  edition = await r.json();
+  if (!edition) { $("#front").innerHTML = `<p class="empty">${T.empty}</p>`; $("#title").textContent = T.title; return; }
+  seen.clear();
+  const chats = new Set(edition.stories.flatMap(s => s.sources.map(x => x.chat_id))).size;
+  $("#title").textContent = edition.title || T.title;
+  document.title = edition.title || T.title;
+  $("#date").textContent = fmtDate(edition.created, {weekday: "long", day: "numeric", month: "long", year: "numeric"});
+  $("#count").textContent = `${T.stories(edition.stories.length)} · ${T.chats(chats)}`;
+  renderFront();
+  const others = edition.others.filter(o => o.id !== edition.id);
+  const day = o => new Date(o.created * 1000).toDateString();
+  const sameDay = o => edition.others.filter(x => day(x) === day(o)).length > 1;
+  if (others.length) {
+    $("#others").hidden = false;
+    $("#others").innerHTML = `${T.earlier} ` + edition.others.map(o =>
+      `<a href="#" data-ed="${o.id}" class="${o.id === edition.id ? "cur" : ""}">${fmtDate(o.created, sameDay(o) ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {day: "numeric", month: "short"})}</a>`).join("");
+    document.querySelectorAll("#others a").forEach(a => a.onclick = e => {
+      e.preventDefault(); flush(); history.pushState(null, "", location.pathname + location.search); closeStory(); load(a.dataset.ed);
+    });
+  }
+  log("view");
+  route();
+}
+load();
+</script>
+</body>
+</html>
