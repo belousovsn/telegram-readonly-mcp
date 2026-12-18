@@ -7,17 +7,33 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.utilities.types import Image
 from mcp.types import ToolAnnotations
 from telethon import errors, utils
 from telethon.tl.functions.messages import SearchGlobalRequest
-from telethon.tl.types import Channel, InputMessagesFilterEmpty, InputPeerEmpty
+from telethon.tl.types import (
+    Channel,
+    InputMessagesFilterEmpty,
+    InputPeerEmpty,
+    MessageMediaDocument,
+    MessageMediaPhoto,
+)
 
-from .core import BlockedRequestError, Guard, NotConfiguredError, chat_kind, load_session, make_client
+from .core import (
+    BlockedRequestError,
+    Guard,
+    NotConfiguredError,
+    chat_kind,
+    downloads_dir,
+    load_session,
+    make_client,
+)
 
 mcp = MCPServer(
     "telegram-readonly",
@@ -107,12 +123,54 @@ def link(chat, msg_id: int) -> str:
     return ""
 
 
+def size_text(n: int | None) -> str:
+    if not n:
+        return ""
+    return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
+
+
+def duration_text(seconds) -> str:
+    if not seconds:
+        return ""
+    s = int(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def media_kind(m) -> str:
+    """What is attached, in a few words: 'voice 0:42', 'video 1:15, 12.3 MB', 'file report.pdf, 1.2 MB'."""
+    media = m.media
+    if isinstance(media, MessageMediaPhoto):
+        return "photo" if media.photo else "photo (expired)"
+    if not isinstance(media, MessageMediaDocument):
+        return type(media).__name__.removeprefix("MessageMedia").lower()
+    f = m.file
+    if f is None:
+        return "file (expired)"
+    dur, size = duration_text(f.duration), size_text(f.size)
+    if m.voice:
+        parts = ["voice", dur]
+    elif m.video_note:
+        parts = ["round video", dur]
+    elif m.sticker:
+        parts = ["sticker", f.emoji or ""]
+    elif m.gif:
+        parts = ["gif"]
+    elif m.video:
+        parts = ["video", dur + (f", {size}" if size else "")]
+    elif m.audio:
+        title = " – ".join(x for x in (f.performer, f.title) if x)
+        parts = ["audio", title or (f.name or ""), dur]
+    else:
+        parts = ["file", (f.name or f.mime_type or "") + (f", {size}" if size else "")]
+    return " ".join(p for p in parts if p)
+
+
 def media_label(m) -> str:
     if getattr(m, "action", None):
         return "[service message] "
     if not getattr(m, "media", None):
         return ""
-    return f"[{type(m.media).__name__.removeprefix('MessageMedia').lower()}] "
+    return f"[{media_kind(m)}] "
 
 
 def fmt(m, chat, sender=None, max_len: int = 2000) -> str:
@@ -256,6 +314,72 @@ async def read_chat(chat: str, limit: int = 40, around_message_id: int = 0, befo
         return notes(guard) + ("\n\n".join(fmt(m, entity, m.sender, max_len=4000) for m in msgs) or "No messages")
     except errors.FloodWaitError as e:
         return flood(e)
+
+
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+IMAGE_MAX = 5 * 1024 * 1024  # larger images are saved but not shown to the AI
+
+
+def safe_name(name: str) -> str:
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")[:80]
+
+
+@mcp.tool(annotations=RO)
+@expected_errors
+async def download_media(chat: str, message_id: int, max_mb: int = 50) -> list[str | Image]:
+    """Download the photo, video, voice message, audio or file attached to one message.
+
+    Saves the file to the user's Downloads folder and returns its path. Photos and image
+    files are also returned as an image you can look at; for a video you get its preview frame.
+    Voice messages, audio and video can't be listened to or watched here, only saved.
+    chat: title, @username, t.me link or id.
+    message_id: id of the message, as shown by search_messages or read_chat. In an album
+    every photo is a separate message with its own id.
+    max_mb: refuse files larger than this many megabytes, up to 2000.
+    """
+    try:
+        client, guard = await ready()
+        entity = await resolve(chat)
+        m = await client.get_messages(entity, ids=message_id)
+        if not m:
+            raise ValueError(f"Message {message_id} not found in this chat")
+        if not isinstance(m.media, (MessageMediaPhoto, MessageMediaDocument)) or m.file is None:
+            what = media_kind(m) if m.media else "text only"
+            raise ValueError(f"Message {message_id} has no file to download ({what})")
+        f = m.file
+        limit_mb = max(1, min(max_mb, 2000))
+        if f.size and f.size > limit_mb * 1024 * 1024:
+            raise ValueError(
+                f"The file is {size_text(f.size)}, more than max_mb={limit_mb}. "
+                "Call again with a larger max_mb if the user wants it."
+            )
+        folder = downloads_dir() / (safe_name(utils.get_display_name(entity)) or str(utils.get_peer_id(entity)))
+        folder.mkdir(parents=True, exist_ok=True)
+        ext = ".ogg" if m.voice else (f.ext or utils.get_extension(m.media) or "")
+        name = safe_name(f.name or "")
+        path = folder / (f"{message_id} {name}" if name else f"{message_id}{ext}")
+        if not (path.exists() and (not f.size or path.stat().st_size == f.size)):
+            path.unlink(missing_ok=True)
+            saved = await client.download_media(m, file=str(path))
+            if not saved:
+                raise ValueError(f"Telegram returned no file for message {message_id}")
+        size = path.stat().st_size
+        out: list[str | Image] = [
+            notes(guard) + f"{media_label(m)}saved to {path} ({size_text(size)})\n" + fmt(m, entity, m.sender)
+        ]
+        mime = "image/jpeg" if isinstance(m.media, MessageMediaPhoto) else (f.mime_type or "")
+        if mime in IMAGE_TYPES and size <= IMAGE_MAX:
+            out.append(Image(path=path, format=mime.removeprefix("image/")))
+        elif m.video or m.video_note or m.gif:
+            try:
+                thumb = await client.download_media(m, file=bytes, thumb=-1)
+            except Exception:
+                thumb = None
+            if thumb:
+                out.append(Image(data=thumb, format="jpeg"))
+        return out
+    except errors.FloodWaitError as e:
+        return [flood(e)]
 
 
 def run():

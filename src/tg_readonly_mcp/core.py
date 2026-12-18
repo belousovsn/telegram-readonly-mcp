@@ -33,6 +33,12 @@ def blacklist_file() -> Path:
     return data_dir() / "blacklist.txt"
 
 
+def downloads_dir() -> Path:
+    """Where download_media saves files. Outside data_dir on purpose: the user opens these files."""
+    custom = os.environ.get("TG_READONLY_MCP_DOWNLOADS")
+    return Path(custom) if custom else Path.home() / "Downloads" / "Telegram read-only"
+
+
 def _write_private(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -95,6 +101,8 @@ ALLOWED_REQUESTS = frozenset({
     "GetMessagesRequest",
     "SearchRequest",
     "SearchGlobalRequest",
+    # downloading attached photos and files; asked without cdn_supported, so no CDN requests follow
+    "GetFileRequest",
 })
 
 
@@ -103,12 +111,14 @@ class BlockedRequestError(RuntimeError):
 
 
 class ReadOnlyClient(TelegramClient):
-    async def __call__(self, request, ordered=False, flood_sleep_threshold=None):
+    # _call, not __call__: client(request) ends up here, and so do file downloads,
+    # which Telethon sends through _call directly.
+    async def _call(self, sender, request, ordered=False, flood_sleep_threshold=None):
         for r in request if isinstance(request, (list, tuple)) else [request]:
             name = type(r).__name__
             if name not in ALLOWED_REQUESTS:
                 raise BlockedRequestError(f"{name} is blocked: this server is read-only")
-        return await super().__call__(request, ordered=ordered, flood_sleep_threshold=flood_sleep_threshold)
+        return await super()._call(sender, request, ordered=ordered, flood_sleep_threshold=flood_sleep_threshold)
 
 
 class NotConfiguredError(RuntimeError):

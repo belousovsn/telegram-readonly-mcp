@@ -4,7 +4,9 @@ import asyncio
 import json
 
 import pytest
+from telethon.tl.custom import Message
 from telethon.tl.functions.account import UpdateStatusRequest
+from telethon.tl.functions.upload import GetCdnFileRequest, GetFileRequest, ReuploadCdnFileRequest
 from telethon.tl.functions.channels import JoinChannelRequest
 from telethon.tl.functions.messages import (
     GetMessagesViewsRequest,
@@ -17,16 +19,24 @@ from telethon.tl.types import (
     Chat,
     ChatPhotoEmpty,
     DialogFilter,
+    Document,
+    DocumentAttributeAudio,
+    DocumentAttributeFilename,
+    DocumentAttributeVideo,
     InputChannel,
     InputMessagesFilterEmpty,
     InputPeerChannel,
     InputPeerEmpty,
     InputPeerSelf,
+    InputPhotoFileLocation,
+    MessageMediaDocument,
+    MessageMediaPhoto,
+    PeerChannel,
     TextWithEntities,
     User,
 )
 
-from tg_readonly_mcp import clients, core
+from tg_readonly_mcp import clients, core, server
 from tg_readonly_mcp.core import BlockedRequestError, Guard, make_client, parse_blacklist
 
 
@@ -134,6 +144,44 @@ def test_search_is_allowed():
     with pytest.raises(Exception) as e:  # not connected, so it fails later, at the network layer
         asyncio.run(make_client("")(req))
     assert not isinstance(e.value, BlockedRequestError)
+
+
+def test_file_download_is_allowed():
+    req = GetFileRequest(InputPhotoFileLocation(id=1, access_hash=1, file_reference=b"", thumb_size="y"),
+                         offset=0, limit=1024)
+    with pytest.raises(Exception) as e:
+        asyncio.run(make_client("")(req))
+    assert not isinstance(e.value, BlockedRequestError)
+
+
+@pytest.mark.parametrize("request_", [
+    ReuploadCdnFileRequest(file_token=b"", request_token=b""),
+    GetCdnFileRequest(file_token=b"", offset=0, limit=1024),
+    SendMessageRequest(peer=InputPeerEmpty(), message="x"),
+])
+def test_internal_calls_are_checked_too(request_):
+    # Telethon sends file downloads through _call, past client.__call__
+    client = make_client("")
+    with pytest.raises(BlockedRequestError):
+        asyncio.run(client._call(client._sender, request_))
+
+
+def msg(mime, attributes, size=1000):
+    doc = Document(id=1, access_hash=1, file_reference=b"", date=None, mime_type=mime, size=size,
+                   dc_id=1, attributes=attributes)
+    return Message(id=1, peer_id=PeerChannel(1), date=None, message="", media=MessageMediaDocument(document=doc))
+
+
+@pytest.mark.parametrize("m, label", [
+    (msg("audio/ogg", [DocumentAttributeAudio(duration=42, voice=True)]), "[voice 0:42] "),
+    (msg("video/mp4", [DocumentAttributeVideo(duration=75, w=1, h=1)], size=5 * 1024 * 1024), "[video 1:15, 5.0 MB] "),
+    (msg("video/mp4", [DocumentAttributeVideo(duration=30, w=1, h=1, round_message=True)]), "[round video 0:30] "),
+    (msg("application/pdf", [DocumentAttributeFilename("report.pdf")], size=2048), "[file report.pdf, 2 KB] "),
+    (Message(id=1, peer_id=PeerChannel(1), date=None, message="", media=MessageMediaPhoto(photo=None)),
+     "[photo (expired)] "),
+])
+def test_media_labels(m, label):
+    assert server.media_label(m) == label
 
 
 def test_credentials_saved_privately(monkeypatch):

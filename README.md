@@ -41,7 +41,7 @@ You can open the wizard again at any time with `tg-readonly-mcp setup`, e.g., to
 
 The tool connects to Telegram the same way Telegram Desktop does, as a separate device of your account. The device shows up in Telegram under Settings, Devices as "AI read-only search", and you can end it there at any time. After you end it, the tool has no access until you sign in again.
 
-Read-only access is enforced in code, so it does not depend on the AI behaving well. The client has a fixed list of 16 Telegram API methods it is allowed to call, and each of them either reads data or keeps the connection working (see `ALLOWED_REQUESTS` in [core.py](src/tg_readonly_mcp/core.py)). Any other request, e.g., sending a message, marking a chat as read or changing your online status, is refused before it leaves your computer, and tests check that.
+Read-only access is enforced in code, so it does not depend on the AI behaving well. The client has a fixed list of 17 Telegram API methods it is allowed to call, and each of them either reads data or keeps the connection working (see `ALLOWED_REQUESTS` in [core.py](src/tg_readonly_mcp/core.py)). Any other request, e.g., sending a message, marking a chat as read or changing your online status, is refused before it leaves your computer, and tests check that.
 
 Private chats stay closed in two ways. Global search asks Telegram for results from groups only and from channels only, so it doesn't request private chats at all. On top of that, every result and every chat lookup goes through a filter that drops private chats, bots, Saved Messages and anything in your blacklist.
 
@@ -59,7 +59,7 @@ The setup wizard is a local web page at 127.0.0.1 that only your computer can op
 
 - Telegram search matches whole words and word beginnings, with no stemming and no search by meaning. A search for "apartment" may miss "apartments", so the assistant sometimes has to try several word forms.
 - The tool sees only chats in your chat list, archive included. It doesn't search public channels you haven't joined.
-- It reads message text and captions. It doesn't download or look inside photos, videos or files.
+- It reads message text and captions. On request it downloads a photo, video, voice message or file from one message into the folder `Downloads/Telegram read-only`. The assistant can look at photos and at the preview frame of a video, but it can't listen to voice messages or watch videos.
 - A search returns at most 100 messages, and one read returns at most 200.
 - If a hidden folder uses the rules "exclude read", "exclude muted" or "exclude archived", the tool ignores those rules and hides every chat that would otherwise match the folder, so it hides more rather than less.
 
@@ -85,7 +85,7 @@ uv run pytest
 uv run tg-readonly-mcp setup
 ```
 
-Set `TG_READONLY_MCP_HOME` to a test folder to keep test settings apart from your real ones.
+Set `TG_READONLY_MCP_HOME` to a test folder to keep test settings apart from your real ones. `TG_READONLY_MCP_DOWNLOADS` changes the folder for downloaded files.
 
 The tools the AI gets are in [server.py](src/tg_readonly_mcp/server.py), the filter and the list of allowed requests are in [core.py](src/tg_readonly_mcp/core.py), the wizard is in [setup_app.py](src/tg_readonly_mcp/setup_app.py) and [wizard.html](src/tg_readonly_mcp/wizard.html), and app registration is in [clients.py](src/tg_readonly_mcp/clients.py).
 
