@@ -15,6 +15,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.utilities.types import Image
 from mcp.types import ToolAnnotations
+from pydantic import BaseModel, Field
 from telethon import errors, utils
 from telethon.tl.functions.messages import SearchGlobalRequest
 from telethon.tl.types import (
@@ -25,27 +26,48 @@ from telethon.tl.types import (
     MessageMediaPhoto,
 )
 
+from . import archive
 from .core import (
     BlockedRequestError,
     Guard,
     NotConfiguredError,
     chat_kind,
     downloads_dir,
+    fetch_folders,
+    folder_matches,
+    folder_title,
+    load_profile,
     load_session,
     make_client,
+    save_profile,
 )
 
 mcp = MCPServer(
     "telegram-readonly",
     instructions=(
         "Search and read messages in the user's Telegram groups and channels. Read-only. "
-        "Private chats, bots and Saved Messages are not available."
+        "Private chats, bots and Saved Messages are not available. "
+        "When a request is about a subject rather than a named chat, call list_chats first: it shows "
+        "the user's Telegram folders and the topics of each chat, so you can search only the chats "
+        "that fit (folder, topic or chats in search_messages) instead of all of them. "
+        "The set of chats is read from Telegram live: chats the user joined appear within two "
+        "minutes, left ones disappear. If list_chats shows chats without a topic, offer to suggest "
+        "topics for them and save the ones the user accepts with save_chat_profiles."
     ),
 )
 RO = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+LOCAL_WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
-DIALOGS_TTL = 600
+DIALOGS_TTL = 120     # joined and left chats show up within this many seconds
+FOLDERS_TTL = 300
+ARCHIVE_CHECK = 300   # how often a search first pulls new messages into the archive
+ARCHIVE_BUDGET = 40   # seconds a search may spend on that before it searches what is there
+MAX_SCOPE = 40        # chats searched one by one through Telegram when there is no archive
 _lock = asyncio.Lock()
+_archive_lock = asyncio.Lock()
+_archive_checked = 0.0
+_folders: list = []
+_folders_at = 0.0
 _client = None
 _guard: Guard | None = None
 _dialogs: list = []
@@ -79,6 +101,80 @@ async def dialogs(force: bool = False) -> list:
         _dialogs = [d async for d in client.iter_dialogs() if chat_kind(d.entity)]
         _dialogs_at = time.time()
     return _dialogs
+
+
+async def folders() -> list:
+    """The user's Telegram folders. Blacklisted chats are filtered out later, per chat."""
+    global _folders, _folders_at
+    client, _ = await ready()
+    if not _folders_at or time.time() - _folders_at > FOLDERS_TTL:
+        _folders, _folders_at = await fetch_folders(client), time.time()
+    return _folders
+
+
+def chat_folders(entity, fs: list) -> list[str]:
+    return [folder_title(f) for f in fs if folder_matches(f, entity)]
+
+
+def pick_folder(name: str, fs: list):
+    low = name.strip().lower()
+    exact = [f for f in fs if folder_title(f).lower() == low]
+    part = [f for f in fs if low in folder_title(f).lower()]
+    found = exact or part
+    if len(found) == 1:
+        return found[0]
+    names = ", ".join(folder_title(f) for f in (found or fs)) or "none"
+    raise ValueError(f"{'Several folders match' if found else 'No folder'} '{name}'. Folders: {names}")
+
+
+async def current_chats() -> dict[int, object]:
+    """Groups and channels the user is in right now and the AI may see, by marked id."""
+    _, guard = await ready()
+    return {utils.get_peer_id(d.entity): d for d in await dialogs() if guard.allowed(d.entity)}
+
+
+def topic_chat_ids(topic: str, profile: dict, current: dict) -> set[int]:
+    """Chats with this topic among the current ones. Chats the user left keep their topics in the
+    profile and get them back on rejoining, but are not searched."""
+    low = topic.strip().lower()
+    ids = {int(cid) for cid, p in profile.items() if any(low == t.lower() for t in p.get("topics", []))}
+    ids &= current.keys()
+    if not ids:
+        topics = sorted({t for cid, p in profile.items() if int(cid) in current for t in p.get("topics", [])})
+        raise ValueError(f"No chats with topic '{topic}'. Topics: {', '.join(topics) or 'none yet'}")
+    return ids
+
+
+def without_topic(profile: dict, current: dict) -> list[str]:
+    """Current chats missing from the profile. A chat saved with no topics but with a description
+    was looked at on purpose and does not count."""
+    return [d.name for cid, d in current.items() if str(cid) not in profile]
+
+
+async def scope(chats: list[str], folder: str, topic: str) -> tuple[list | None, str]:
+    """The chats a search is limited to (None for all groups and channels) and a note for the AI."""
+    if not (chats or folder or topic):
+        return None, ""
+    picked = {utils.get_peer_id(e): e for e in [await resolve(c) for c in chats]}
+    note = ""
+    if folder or topic:
+        current = await current_chats()
+        ds = [d.entity for d in current.values()]
+        if folder:
+            f = pick_folder(folder, await folders())
+            ds = [e for e in ds if folder_matches(f, e)]
+        if topic:
+            profile = load_profile()
+            ids = topic_chat_ids(topic, profile, current)
+            ds = [e for e in ds if utils.get_peer_id(e) in ids]
+            missing = without_topic(profile, current)
+            if missing:
+                note = (f"Note: {len(missing)} chats have no topic yet and were not searched by topic "
+                        f"(e.g. {', '.join(missing[:5])}). Suggest topics for them to the user.\n")
+        picked.update({utils.get_peer_id(e): e for e in ds})
+    if not picked:
+        raise ValueError("No available chats match these folder and topic filters")
+    return list(picked.values()), note
 
 
 def notes(guard: Guard) -> str:
@@ -236,61 +332,207 @@ def expected_errors(fn):
     return wrapper
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(annotations=RO, structured_output=False)
 @expected_errors
-async def list_chats(query: str = "", limit: int = 100) -> str:
-    """List the groups and channels available for search. query: part of a title or @username."""
+async def list_chats(query: str = "", folder: str = "", topic: str = "", limit: int = 200) -> str:
+    """List the groups and channels available for search, with their Telegram folders and topics.
+
+    Without filters it starts with a summary: all folders, all topics and the local archive.
+    query: part of a title or @username. folder: a Telegram folder title. topic: a topic from the
+    chat profile (see save_chat_profiles).
+    """
     try:
         _, guard = await ready()
+        fs, profile, current = await folders(), load_profile(), await current_chats()
         low = query.lower().lstrip("@")
-        rows = []
-        for d in await dialogs():
+        f = pick_folder(folder, fs) if folder else None
+        ids = topic_chat_ids(topic, profile, current) if topic else None
+        rows, counts, topics = [], {}, {}
+        for cid, d in current.items():
             e = d.entity
-            if not guard.allowed(e):
-                continue
+            in_folders = chat_folders(e, fs)
+            p = profile.get(str(cid), {})
+            for name in in_folders:
+                counts[name] = counts.get(name, 0) + 1
+            for t in p.get("topics", []):
+                topics[t] = topics.get(t, 0) + 1
             uname = getattr(e, "username", None)
             if low and low not in d.name.lower() and low not in (uname or "").lower():
                 continue
+            if (f and not folder_matches(f, e)) or (ids is not None and cid not in ids):
+                continue
             rows.append(
-                f"{d.name} · {chat_kind(e)} · id {utils.get_peer_id(e)}"
+                f"{d.name} · {chat_kind(e)} · id {cid}"
                 + (f" · @{uname}" if uname else "")
                 + (f" · {d.unread_count} unread" if d.unread_count else "")
+                + (f" · folders: {', '.join(in_folders)}" if in_folders else "")
+                + (f" · topics: {', '.join(p['topics'])}" if p.get("topics") else "")
+                + (f"\n    {p['about']}" if p.get("about") else "")
             )
-        return notes(guard) + f"Found: {len(rows)}\n" + ("\n".join(rows[:limit]) or "Nothing found")
+        head = ""
+        if not (query or folder or topic):
+            head += "Folders: " + (", ".join(f"{n} ({c})" for n, c in counts.items()) or "none") + "\n"
+            head += "Topics: " + (", ".join(f"{n} ({c})" for n, c in sorted(topics.items())) or
+                                  "none yet, see save_chat_profiles") + "\n"
+            missing = without_topic(profile, current)
+            if profile and missing:
+                head += (f"Without topic ({len(missing)}, e.g. joined after the profile was made): "
+                         f"{', '.join(missing[:20])}{' …' if len(missing) > 20 else ''}\n")
+            gone = [p.get("title", cid) for cid, p in profile.items() if int(cid) not in current]
+            if gone:
+                head += (f"Left or hidden ({len(gone)}): their topics are kept and come back on rejoining: "
+                         f"{', '.join(gone[:10])}{' …' if len(gone) > 10 else ''}\n")
+            head += archive_summary() + "\n"
+        return notes(guard) + head + f"Chats: {len(rows)}\n" + ("\n".join(rows[:limit]) or "Nothing found")
     except errors.FloodWaitError as e:
         return flood(e)
 
 
-@mcp.tool(annotations=RO)
-@expected_errors
-async def search_messages(query: str, chat: str = "", days: int = 0, limit: int = 30) -> str:
-    """Search messages by keywords.
+class ChatProfile(BaseModel):
+    chat: str = Field(description="title, @username, t.me link or id")
+    topics: list[str] = Field(description="1-3 short topics, e.g. 'running', 'Yerevan housing'; empty clears")
+    about: str = Field("", description="one line: what this chat is about and what is posted there")
 
-    query: words to search for. Telegram matches whole words and word prefixes, with no
-    stemming or synonyms; if results are poor, try another word form or a synonym.
-    chat: optional title, @username, t.me link or id. Empty means all groups and channels.
+
+@mcp.tool(annotations=LOCAL_WRITE, structured_output=False)
+@expected_errors
+async def save_chat_profiles(profiles: list[ChatProfile]) -> str:
+    """Save topics and a one-line description for chats, so later searches can target the right chats.
+
+    Writes only the local file profile.json, nothing goes to Telegram. To build a profile: look at
+    list_chats and the recent messages of each chat (read_chat), suggest topics to the user, and save
+    what the user agrees with. Reuse existing topic names, keep the list short, 10-20 topics in all.
+    Saving a chat replaces its previous topics and description. A chat that fits no topic (a test
+    chat, a bot log) is saved with empty topics and a description, so it is no longer reported as
+    a chat without a topic. Empty topics and an empty description remove the chat from the profile.
+    """
+    profile = load_profile()
+    saved = []
+    for p in profiles:
+        e = await resolve(p.chat)
+        cid = str(utils.get_peer_id(e))
+        topics = [t.strip() for t in p.topics if t.strip()]
+        if topics or p.about.strip():
+            profile[cid] = {"title": utils.get_display_name(e), "topics": topics, "about": p.about.strip()}
+        else:
+            profile.pop(cid, None)
+        saved.append(utils.get_display_name(e))
+    save_profile(profile)
+    return f"Saved {len(saved)}: " + ", ".join(saved)
+
+
+def archive_summary() -> str:
+    db = archive.connect()
+    if db is None:
+        return "Archive: off (search goes to Telegram; `tg-readonly-mcp archive --days 30` turns it on)"
+    try:
+        n, since = archive.coverage(db)
+        when = datetime.fromtimestamp(since).strftime("%Y-%m-%d") if since else "-"
+        return f"Archive: {n} messages since {when}, kept {archive.get_days(db)} days"
+    finally:
+        db.close()
+
+
+async def update_archive() -> str:
+    """Pulls new messages into the archive, at most every ARCHIVE_CHECK seconds. Returns a note or ''."""
+    global _archive_checked
+    db = archive.connect()
+    if db is None:
+        return ""
+    days = archive.get_days(db)
+    db.close()
+    async with _archive_lock:
+        current = await current_chats()
+        db = archive.connect()
+        try:
+            changed = archive.chat_ids(db) != set(current)  # joined, left, hidden or shown again
+        finally:
+            db.close()
+        if not changed and time.time() - _archive_checked < ARCHIVE_CHECK:
+            return ""
+        client, guard = await ready()
+        ds = await dialogs(force=not changed)
+        res = await archive.sync(client, ds, guard.allowed, days, media_kind,
+                                 deadline=time.time() + ARCHIVE_BUDGET)
+        if res.unfinished:
+            return (f"Note: the archive is still catching up, {len(res.unfinished)} chats not updated yet; "
+                    "search again later for the newest messages.\n")
+        _archive_checked = time.time()
+    return ""
+
+
+def fmt_row(r) -> str:
+    when = datetime.fromtimestamp(r["date"]).strftime("%Y-%m-%d %H:%M")
+    cid, (bare, kind) = r["chat_id"], utils.resolve_id(r["chat_id"])
+    url = ""
+    if kind.__name__ == "PeerChannel":
+        url = f"https://t.me/{r['username']}/{r['id']}" if r["username"] else f"https://t.me/c/{bare}/{r['id']}"
+    head = (f"[{when}] {r['title']}" + (f" · {r['sender']}" if r["sender"] else "") + f" · id {r['id']}"
+            + (f" · {url}" if url else f" · chat {cid}"))
+    text = r["text"] or ""
+    if len(text) > 2000:
+        text = text[:2000] + " …[truncated]"
+    return f"{head}\n" + (f"[{r['media']}] " if r["media"] else "") + text
+
+
+@mcp.tool(annotations=RO, structured_output=False)
+@expected_errors
+async def search_messages(query: str, chats: list[str] | None = None, folder: str = "", topic: str = "",
+                          days: int = 0, limit: int = 30, source: str = "auto") -> str:
+    """Search messages by keywords, in all groups and channels or only in some of them.
+
+    query: words to search for; all words must occur. Separate alternatives with OR in capitals,
+    e.g. "rent OR lease". In the local archive words match in any grammatical form; in Telegram
+    only whole words and word beginnings match, so try other forms if results are poor.
+    chats: titles, @usernames, t.me links or ids of chats to search.
+    folder: a Telegram folder title; topic: a topic from list_chats. Both narrow the search to
+    matching chats; chats adds to them. None of the three means all groups and channels.
     days: only the last N days; 0 means no limit.
     limit: maximum number of messages, up to 100.
+    source: "auto" uses the local archive when it is on, "telegram" asks Telegram directly
+    (for messages older than the archive keeps).
     """
     try:
         client, guard = await ready()
         limit = max(1, min(limit, 100))
         since = datetime.now(timezone.utc) - timedelta(days=days) if days else None
-        if chat:
-            entity = await resolve(chat)
-            rows = []
-            async for m in client.iter_messages(entity, search=query, limit=limit):
-                if since and m.date < since:
-                    break
-                rows.append(fmt(m, entity, m.sender))
+        targets, note = await scope(chats or [], folder, topic)
+        if source != "telegram" and archive.archive_file().exists():
+            note += await update_archive()
+            allowed = {utils.get_peer_id(d.entity) for d in await dialogs() if guard.allowed(d.entity)}
+            ids = allowed if targets is None else allowed & {utils.get_peer_id(e) for e in targets}
+            db = archive.connect()
+            try:
+                found = archive.search(db, query, ids, int(since.timestamp()) if since else None, limit)
+                n, start = archive.coverage(db)
+            finally:
+                db.close()
+            when = datetime.fromtimestamp(start).strftime("%Y-%m-%d") if start else "-"
+            head = f"Source: local archive, messages since {when}. Older ones: source=\"telegram\".\n"
+            rows = [fmt_row(r) for r in found]
         else:
-            rows = [fmt(m, c, s) for m, c, s in await global_search(query, since, limit)]
-        return notes(guard) + (f"Found: {len(rows)}\n\n" + "\n\n".join(rows) if rows else "Nothing found")
+            head = ""
+            if targets is None:
+                rows = [fmt(m, c, s) for m, c, s in await global_search(query, since, limit)]
+            else:
+                if len(targets) > MAX_SCOPE:
+                    raise ValueError(f"{len(targets)} chats match; narrow down to {MAX_SCOPE} or fewer, "
+                                     "or turn on the local archive")
+                found = []
+                for e in targets:
+                    async for m in client.iter_messages(e, search=query, limit=limit):
+                        if since and m.date < since:
+                            break
+                        found.append((m, e))
+                found.sort(key=lambda t: t[0].date, reverse=True)
+                rows = [fmt(m, e, m.sender) for m, e in found[:limit]]
+        body = f"Found: {len(rows)}\n\n" + "\n\n".join(rows) if rows else "Nothing found"
+        return notes(guard) + note + head + body
     except errors.FloodWaitError as e:
         return flood(e)
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(annotations=RO, structured_output=False)
 @expected_errors
 async def read_chat(chat: str, limit: int = 40, around_message_id: int = 0, before_message_id: int = 0) -> str:
     """Read messages of one group or channel in chronological order. Does not mark anything as read.
@@ -324,7 +566,7 @@ def safe_name(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")[:80]
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(annotations=RO, structured_output=False)
 @expected_errors
 async def download_media(chat: str, message_id: int, max_mb: int = 50) -> list[str | Image]:
     """Download the photo, video, voice message, audio or file attached to one message.

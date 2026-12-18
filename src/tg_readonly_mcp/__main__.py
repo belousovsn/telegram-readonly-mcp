@@ -1,4 +1,4 @@
-"""Command line: tg-readonly-mcp [setup|serve|status|login-phone|logout]."""
+"""Command line: tg-readonly-mcp [setup|serve|status|archive|login-phone|logout]."""
 
 from __future__ import annotations
 
@@ -53,6 +53,46 @@ async def _logout() -> int:
     return 0
 
 
+def _size(n: int) -> str:
+    return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
+
+
+async def _archive(days: int | None, delete: bool) -> int:
+    import time
+
+    from . import archive
+
+    if delete:
+        print("Archive deleted." if archive.delete_archive() else "There is no archive.")
+        return 0
+    if days is not None:
+        from .server import dialogs, media_kind, ready
+
+        client, guard = await ready()
+        started = time.time()
+        res = await archive.sync(client, await dialogs(force=True), guard.allowed, days, media_kind,
+                                 progress=lambda name: print(f"  {name}", flush=True))
+        await client.disconnect()
+        print(f"Synced {res.chats} chats, {res.added} new messages, {res.pruned} removed, "
+              f"{time.time() - started:.0f} s.")
+    db = archive.connect()
+    if db is None:
+        print("The archive is off. Turn it on with: tg-readonly-mcp archive --days 30")
+        return 0
+    try:
+        st = archive.stats(db)
+    finally:
+        db.close()
+    since = st["since"].strftime("%Y-%m-%d %H:%M") if st["since"] else "-"
+    print(f"File:      {archive.archive_file()} ({_size(st['bytes'])})")
+    print(f"Keeps:     {st['days']} days, since {since}")
+    print(f"Messages:  {st['messages']} in {st['chats']} chats, {st['with_media']} with media, "
+          f"{st['text_chars']} characters of text")
+    for title, n, chars in st["top"][:15]:
+        print(f"  {n:>6}  {title}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tg-readonly-mcp", description="Read-only Telegram search for AI assistants (MCP).")
     p.add_argument("--version", action="version", version=__version__)
@@ -62,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int)
     sub.add_parser("serve", help="run the MCP server over stdio (AI apps call this)")
     sub.add_parser("status", help="show what is configured")
+    a = sub.add_parser("archive", help="local message archive: show it, fill it or delete it")
+    a.add_argument("--days", type=int, help="keep the last N days; downloads what is missing")
+    a.add_argument("--delete", action="store_true", help="delete the archive and turn it off")
     sub.add_parser("login-phone", help="sign in in the terminal with phone number instead of QR")
     sub.add_parser("logout", help="end the Telegram session and delete it")
     args = p.parse_args(argv)
@@ -72,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "status":
         return asyncio.run(_status())
+    if args.cmd == "archive":
+        return asyncio.run(_archive(args.days, args.delete))
     if args.cmd == "login-phone":
         return asyncio.run(_login_phone())
     if args.cmd == "logout":

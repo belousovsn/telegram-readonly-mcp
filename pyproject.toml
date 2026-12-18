@@ -9,6 +9,7 @@ dependencies = [
     "telethon>=1.42,<2",
     "mcp>=2.3,<3",
     "segno>=1.6",
+    "snowballstemmer>=2.2",
 ]
 
 [project.scripts]

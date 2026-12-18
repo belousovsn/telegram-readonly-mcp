@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import pytest
+from telethon import utils
 from telethon.tl.custom import Message
 from telethon.tl.functions.account import UpdateStatusRequest
 from telethon.tl.functions.upload import GetCdnFileRequest, GetFileRequest, ReuploadCdnFileRequest
@@ -228,3 +229,15 @@ def test_codex_toml(fake_home):
     clients.apply(set())
     text = cfg.read_text()
     assert clients.SERVER_NAME not in text and '[mcp_servers.other]\ncommand = "y"' in text and 'model = "x"' in text
+
+
+def test_topics_follow_the_current_chats():
+    from types import SimpleNamespace
+    current = {utils.get_peer_id(news): SimpleNamespace(name="News", entity=news),
+               utils.get_peer_id(mega): SimpleNamespace(name="Big group", entity=mega)}
+    profile = {str(utils.get_peer_id(news)): {"topics": ["новости"]},
+               str(utils.get_peer_id(work_ch)): {"topics": ["новости", "работа"]}}  # left chat
+    assert server.topic_chat_ids("Новости", profile, current) == {utils.get_peer_id(news)}
+    with pytest.raises(ValueError, match="Topics: новости$"):  # a left chat's topic is not offered
+        server.topic_chat_ids("работа", profile, current)
+    assert server.without_topic(profile, current) == ["Big group"]  # e.g. joined after profiling

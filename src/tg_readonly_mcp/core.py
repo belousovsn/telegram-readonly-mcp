@@ -33,6 +33,10 @@ def blacklist_file() -> Path:
     return data_dir() / "blacklist.txt"
 
 
+def profile_file() -> Path:
+    return data_dir() / "profile.json"
+
+
 def downloads_dir() -> Path:
     """Where download_media saves files. Outside data_dir on purpose: the user opens these files."""
     custom = os.environ.get("TG_READONLY_MCP_DOWNLOADS")
@@ -75,6 +79,19 @@ def save_session(value: str) -> None:
 
 def forget_session() -> None:
     session_file().unlink(missing_ok=True)
+
+
+# ---------- chat profile: topics and a short description per chat ----------
+
+def load_profile() -> dict[str, dict]:
+    """{marked chat id as str: {"title", "topics": [...], "about"}}."""
+    if not profile_file().exists():
+        return {}
+    return json.loads(profile_file().read_text(encoding="utf-8")).get("chats", {})
+
+
+def save_profile(chats: dict[str, dict]) -> None:
+    _write_private(profile_file(), json.dumps({"chats": chats}, ensure_ascii=False, indent=2))
 
 
 # ---------- read-only client ----------

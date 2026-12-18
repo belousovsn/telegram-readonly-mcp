@@ -37,6 +37,25 @@ Third, restart the AI app.
 
 You can open the wizard again at any time with `tg-readonly-mcp setup`, e.g., to hide more chats or connect another app.
 
+## Folders, topics and the local archive
+
+The assistant can search all chats at once or only some of them. It narrows a search in three ways:
+
+- By your Telegram folders. If you keep chats in folders such as "Work" or "Yerevan", the assistant sees them and can search one folder.
+- By topics. Ask the assistant to sort your chats by topic. It reads recent messages of each chat, suggests one to three topics and a one-line description for each chat, and saves the ones you agree with to `~/.tg-readonly-mcp/profile.json`. After that, a question about running goes only to the chats with the topic "running".
+- By chats that you name.
+
+The tool takes the list of chats from Telegram on the fly. A chat you join shows up within two minutes. A chat you leave disappears from search and from the archive. If you rejoin it, it comes back with its old topics, and the archive downloads its messages again. When you join chats that have no topic yet, the assistant offers to sort them.
+
+The local archive is optional. Turn it on with `tg-readonly-mcp archive --days 30`, and the tool downloads the text of the last 30 days from all visible chats into `~/.tg-readonly-mcp/archive.sqlite3`. For a message with a photo, video or file, the archive keeps a label such as "voice 0:27" and the message id, but not the file. The assistant downloads the file from Telegram when you ask for it. With the archive on:
+
+- Search finds other forms of a word: "apartment" also finds "apartments", and "квартира" also finds "квартиры".
+- Before a search, at most once in 5 minutes, the tool adds new messages to the archive. It asks Telegram only about chats that have new messages.
+- Messages older than the set number of days are deleted from the archive.
+- For older messages the assistant can still search Telegram directly.
+
+`tg-readonly-mcp archive` shows the size of the archive, and `tg-readonly-mcp archive --delete` deletes it and turns it off. Messages edited or deleted in Telegram after they reached the archive stay in the archive as they were.
+
 ## How safe it is for the account owner
 
 The tool connects to Telegram the same way Telegram Desktop does, as a separate device of your account. The device shows up in Telegram under Settings, Devices as "AI read-only search", and you can end it there at any time. After you end it, the tool has no access until you sign in again.
@@ -49,7 +68,7 @@ Your normal use of Telegram doesn't change. Messages aren't marked as read, unre
 
 Some things stay your responsibility:
 
-- The file `~/.tg-readonly-mcp/session.txt` gives full access to your account, the same as a signed-in device. Treat it like a password, and don't copy it, share it or commit it to Git. The API key in `config.json` next to it is also personal.
+- The file `~/.tg-readonly-mcp/session.txt` gives full access to your account, the same as a signed-in device. Treat it like a password, and don't copy it, share it or commit it to Git. The API key in `config.json` next to it is also personal. If you turn on the archive, `archive.sqlite3` holds the text of your chats, so treat it like the chats themselves.
 - The tool sends messages it finds only to the AI app that asked for them. The AI app then sends them to its model provider, e.g., Anthropic, OpenAI or Google, under that provider's privacy terms. If the AI app runs a local model, nothing leaves your computer.
 - Telegram can restrict accounts that use unofficial clients. Telegram doesn't publish its rules, and restrictions mostly hit spam and mass actions such as bulk messaging or joining many chats. This tool only reads, keeps requests moderate and waits when Telegram asks it to slow down, so the risk is low but not zero. If you suspect a restriction, message @SpamBot in Telegram to check.
 
@@ -57,7 +76,7 @@ The setup wizard is a local web page at 127.0.0.1 that only your computer can op
 
 ## Limitations
 
-- Telegram search matches whole words and word beginnings, with no stemming and no search by meaning. A search for "apartment" may miss "apartments", so the assistant sometimes has to try several word forms.
+- Without the archive, Telegram search matches whole words and word beginnings, with no stemming. A search for "apartment" may miss "apartments", so the assistant sometimes has to try several word forms. The archive finds word forms but not irregular ones such as "сдаю" and "сдам". Neither of them searches by meaning.
 - The tool sees only chats in your chat list, archive included. It doesn't search public channels you haven't joined.
 - It reads message text and captions. On request it downloads a photo, video, voice message or file from one message into the folder `Downloads/Telegram read-only`. The assistant can look at photos and at the preview frame of a video, but it can't listen to voice messages or watch videos.
 - A search returns at most 100 messages, and one read returns at most 200.
@@ -69,6 +88,9 @@ The setup wizard is a local web page at 127.0.0.1 that only your computer can op
 |---|---|
 | `tg-readonly-mcp setup` | Opens the setup wizard. |
 | `tg-readonly-mcp status` | Shows what is configured and which apps are connected. |
+| `tg-readonly-mcp archive --days 30` | Turns on the local archive, or changes how many days it keeps, and downloads what is missing. |
+| `tg-readonly-mcp archive` | Shows the size of the archive and the chats with the most messages. |
+| `tg-readonly-mcp archive --delete` | Deletes the archive and turns it off. |
 | `tg-readonly-mcp logout` | Ends the Telegram session and deletes it from the computer. |
 | `tg-readonly-mcp login-phone` | Signs in in the terminal with phone number and code, if QR login doesn't work for you. |
 | `tg-readonly-mcp serve` | Runs the MCP server. AI apps call this command, and you don't need to run it yourself. |
