@@ -27,10 +27,21 @@ from .core import _write_private, data_dir
 
 DEFAULT_PORT = 47615
 SIZES = {1, 2, 3}
+KEPT_EDITIONS = 30  # editions the page links to; photos of older ones are deleted
+PHOTO_NAME = re.compile(r"-?\d+_\d+\.jpg")
 
 
 def paper_file():
     return data_dir() / "paper.sqlite3"
+
+
+def photos_dir():
+    return data_dir() / "paper_photos"
+
+
+def photo_file(chat_id: int, msg_id: int):
+    """The photo of a message, saved by the server before the edition that uses it."""
+    return photos_dir() / f"{chat_id}_{msg_id}.jpg"
 
 
 def token_file():
@@ -153,7 +164,8 @@ def material(signals: dict[int, dict], profile: dict, hours: int = 24, max_chars
             "has not opened in that chat: a small number means the user reads the chat, a large one "
             "means they skim or ignore it. 'muted' means notifications are off. Counts in brackets after "
             "a message (views, reactions, comments) are as Telegram showed them when this material was made; "
-            "read the comments of a post with read_comments.\n\n")
+            "the number of comments says nothing about importance. Read the comments of a post with "
+            "read_comments and quote the ones with the most reactions.\n\n")
     return head + body
 
 
@@ -232,6 +244,11 @@ def save_edition(title: str, stories: list[dict]) -> tuple[int, list[str]]:
                 quotes.append({"chat_id": r["chat_id"], "chat": r["title"], "sender": r["sender"], "date": r["date"],
                                "reactions": r["reactions"], "text": text[:600] + ("…" if len(text) > 600 else ""),
                                "url": f"{base}?comment={r['id']}" if base else ""})
+            photo = ""
+            if s.get("photo"):
+                path = photo_file(s["photo"]["chat_id"], s["photo"]["id"])
+                if path.exists():
+                    photo = path.name
             size = s.get("size", 1)
             out.append({
                 "id": f"s{i}",
@@ -241,6 +258,7 @@ def save_edition(title: str, stories: list[dict]) -> tuple[int, list[str]]:
                 "body": (s.get("body") or "").strip(),
                 "topic": (s.get("topic") or "").strip(),
                 "size": size if size in SIZES else 1,
+                "photo": photo,
                 "urgent": bool(s.get("urgent")),
                 "until": (s.get("until") or "").strip(),
                 "sources": sources,
@@ -256,9 +274,21 @@ def save_edition(title: str, stories: list[dict]) -> tuple[int, list[str]]:
         cur = pdb.execute("INSERT INTO editions(created, data) VALUES(?, ?)",
                           (data["created"], json.dumps(data, ensure_ascii=False)))
         pdb.commit()
+        _drop_old_photos(pdb)
         return cur.lastrowid, problems
     finally:
         pdb.close()
+
+
+def _drop_old_photos(db: sqlite3.Connection) -> None:
+    """Deletes photos that none of the last KEPT_EDITIONS editions show."""
+    if not photos_dir().exists():
+        return
+    used = {s.get("photo") for r in db.execute("SELECT data FROM editions ORDER BY id DESC LIMIT ?", (KEPT_EDITIONS,))
+            for s in json.loads(r["data"])["stories"]}
+    for f in photos_dir().glob("*.jpg"):
+        if f.name not in used:
+            f.unlink(missing_ok=True)
 
 
 def get_edition(edition_id: int | None = None) -> dict | None:
@@ -272,8 +302,11 @@ def get_edition(edition_id: int | None = None) -> dict | None:
             return None
         data = json.loads(row["data"])
         data["id"] = row["id"]
+        for s in data["stories"]:  # without its file a story is shown as plain text
+            if s.get("photo") and not (photos_dir() / s["photo"]).exists():
+                s["photo"] = ""
         data["others"] = [{"id": r["id"], "created": r["created"]} for r in
-                          db.execute("SELECT id, created FROM editions ORDER BY id DESC LIMIT 30")]
+                          db.execute("SELECT id, created FROM editions ORDER BY id DESC LIMIT ?", (KEPT_EDITIONS,))]
         return data
     finally:
         db.close()
@@ -319,7 +352,7 @@ def app(token: str, touched):
     from starlette.middleware import Middleware
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     from starlette.requests import Request
-    from starlette.responses import HTMLResponse, JSONResponse, Response
+    from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response
     from starlette.routing import Route
 
     async def page(request: Request):
@@ -345,10 +378,21 @@ def app(token: str, touched):
         body = json.loads(await request.body() or b"{}")
         return JSONResponse({"logged": log_events(body.get("events", []), str(body.get("session", "")))})
 
+    async def photo(request: Request):
+        # <img> can't set headers, so the token comes as a query parameter
+        if request.query_params.get("t") != token:
+            return Response(status_code=403)
+        name = request.path_params["name"]
+        path = photos_dir() / name
+        if not PHOTO_NAME.fullmatch(name) or not path.exists():
+            return Response(status_code=404)
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
     return Starlette(routes=[
         Route("/", page),
         Route("/api/edition", edition),
         Route("/api/events", events, methods=["POST"]),
+        Route("/api/photo/{name}", photo),
     ], middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])])
 
 

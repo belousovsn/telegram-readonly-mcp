@@ -53,6 +53,19 @@
   .tile ul.theses { margin: 0 0 10px; padding-left: 18px; }
   .tile ul.theses li { margin: 2px 0; }
   .meta { font-size: 13px; color: var(--muted); }
+
+  /* headline on a photo: the shade belongs to the text box, so it always covers the whole headline */
+  .photo { position: relative; display: flex; align-items: flex-end; margin-bottom: 12px; background: #222; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+  .photo .over { position: relative; width: 100%; padding: 72px 16px 14px;
+                 background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,.6) calc(100% - 68px), transparent); }
+  .photo .kicker, .photo .kicker .urgent { color: #fff; }
+  .tile .photo h3, .story .photo h2 { color: #fff; margin: 0; }
+  .tile.s2 .photo { aspect-ratio: 4 / 3; }
+  .tile.s3 .photo { aspect-ratio: 16 / 9; }
+  .tile.s3 .photo .over { padding: 80px 24px 20px; }
+  .story .photo { aspect-ratio: 16 / 9; margin: 14px 0 18px; }
+  .story .photo .over { padding: 80px 24px 20px; }
   @media (max-width: 900px) {
     .tile, .tile.s2 { grid-column: span 6; }
     .tile.s3 { grid-column: span 12; grid-row: auto; }
@@ -60,6 +73,7 @@
   @media (max-width: 600px) {
     .wrap { padding: 0 18px 48px; }
     .tile, .tile.s2, .tile.s3 { grid-column: span 12; }
+    .tile.s3 .photo, .story .photo { aspect-ratio: 4 / 3; }
     .dateline { flex-direction: column; align-items: center; gap: 2px; }
   }
 
@@ -174,6 +188,12 @@ function kicker(s) {
   return bits.length ? `<p class="kicker">${bits.join(" · ")}</p>` : "";
 }
 
+function heading(s, tag, photo) {
+  const text = `${kicker(s)}<${tag}>${esc(s.headline)}</${tag}>`;
+  return photo ? `<div class="photo"><img src="/api/photo/${encodeURIComponent(s.photo)}?t=${encodeURIComponent(TOKEN)}" alt="">` +
+    `<div class="over">${text}</div></div>` : text;
+}
+
 function renderFront() {
   const st = edition.stories;
   const order = [...st].sort((a, b) => b.size - a.size);  // large stories first, then the grid fills gaps
@@ -187,7 +207,7 @@ function renderFront() {
   html += `<section class="front">` + order.map(s => {
     const sum = s.summary || s.theses[0] || "";
     const theses = s.size === 3 && s.theses.length ? `<ul class="theses">${s.theses.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "";
-    return `<a class="tile s${s.size}" href="#${s.id}" data-id="${s.id}">${kicker(s)}<h3>${esc(s.headline)}</h3>` +
+    return `<a class="tile s${s.size}" href="#${s.id}" data-id="${s.id}">${heading(s, "h3", s.photo && s.size > 1)}` +
       (sum ? `<p class="sum">${esc(sum)}</p>` : "") + theses + `<div class="meta">${metaLine(s)}</div></a>`;
   }).join("") + `</section>`;
   $("#front").innerHTML = html;
@@ -225,7 +245,7 @@ function showStory(id) {
     (x.sender ? ` · ${esc(x.sender)}` : "") + `</div>` +
     `<p>${x.media ? `[${esc(x.media)}] ` : ""}${esc(x.excerpt)}</p>` +
     (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" data-chat="${x.chat_id}">${T.open}</a>` : "") + `</div>`).join("");
-  $("#story").innerHTML = `<button class="back" id="back">${T.back}</button>${kicker(s)}<h2>${esc(s.headline)}</h2>` +
+  $("#story").innerHTML = `<button class="back" id="back">${T.back}</button>${heading(s, "h2", s.photo)}` +
     (s.summary ? `<p class="lead">${esc(s.summary)}</p>` : "") +
     (s.theses.length ? `<ul class="theses">${s.theses.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "") +
     (s.body ? `<p class="body">${esc(s.body)}</p>` : "") + extras(s) +

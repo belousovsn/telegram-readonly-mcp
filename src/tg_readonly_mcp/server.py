@@ -721,9 +721,8 @@ async def paper_material(hours: int = 24) -> str:
       is one story. Leave out what is noise for this user (ads, greetings, chatter).
     - size 3 for the 1-3 stories the user most likely cares about, 2 for notable ones, 1 for the
       rest. Judge by the signals: a chat with few unread messages is one the user reads; muted
-      chats and chats with thousands unread matter less. If you can read the user's notes (for
-      Sergey: the Obsidian vault Brain, notes/Задачи.md and notes/Решения.md), use what they say
-      the user is busy with.
+      chats and chats with thousands unread matter less. If the user lets you read their own notes,
+      use what they say the user is busy with.
     - headline: short and concrete, like a newspaper ("Hobby Games привезли «Манчкина»").
       summary: one or two sentences for the tile. theses: 2-6 short facts with names, dates and
       numbers. body: a paragraph instead of theses when one source tells the whole story.
@@ -732,11 +731,19 @@ async def paper_material(hours: int = 24) -> str:
     - sources: every story lists the messages it is based on, as chat id and message ids.
     - takes: when channels see the same news differently, one sentence per channel on how it sees
       it, with the chat id and id of its post. Only where the views really differ.
-    - For a large story whose posts have many comments (the counts in brackets), call
-      read_comments for the post with the most. Then discussion: one or two sentences on what most
-      commenters say, or how they split and roughly in what share. quotes: 2-4 comments with the
-      most reactions that show the main positions, as chat_id, post_id and id from read_comments.
-      Never quote a comment you have not read there.
+    - Comments: the number of comments says nothing about how important a story is, so never
+      size or pick a story by it. What matters are the comments with the most reactions, whether a
+      post has 10 comments or 1000. For a story worth it, call read_comments for its main channel
+      post and put the 1-3 comments with the most reactions in quotes (chat_id, post_id and id from
+      read_comments); skip those that are only a sticker, a photo or a video. discussion: one
+      sentence on what those top comments say, if it adds something. Never quote a comment you
+      have not read there.
+    - photo: the page puts the headline of a size 2 or 3 story on a photo. Collect the messages
+      marked [photo] among the sources of these stories, look at them all in one call of
+      paper_photos and choose at most one per story. It has to show what the headline is about.
+      Leave photo out when it shows something else from the same channel, or has text, a logo
+      card, a chart or a screenshot on it: the headline would lie on top of that. A story
+      without a photo is fine, most have none.
     - Write in the user's language. Calm tone, no advice on what the user should do.
     hours: how far back to look; 24 for a daily edition.
     """
@@ -751,6 +758,85 @@ async def paper_material(hours: int = 24) -> str:
 class PaperSource(BaseModel):
     chat_id: int = Field(description="chat id as in paper_material")
     ids: list[int] = Field(description="message ids from that chat")
+
+
+PREVIEW_SIDE = 800    # longest side of a photo shown to the AI
+PAGE_SIDE = 1280      # and of one saved for the page
+MAX_PREVIEWS = 30
+
+
+async def photo_bytes(client, m, max_side: int) -> bytes | None:
+    """The photo of a message in the largest size Telegram has up to max_side, as JPEG."""
+    if not isinstance(m.media, MessageMediaPhoto) or not getattr(m.media.photo, "sizes", None):
+        return None
+    sizes = [s for s in m.media.photo.sizes if getattr(s, "w", 0) and getattr(s, "h", 0)]
+    if not sizes:
+        return None
+    fit = [s for s in sizes if max(s.w, s.h) <= max_side]
+    best = max(fit, key=lambda s: s.w * s.h) if fit else min(sizes, key=lambda s: s.w * s.h)
+    return await client.download_media(m, file=bytes, thumb=best.type)
+
+
+@mcp.tool(annotations=RO, structured_output=False)
+@expected_errors
+async def paper_photos(photos: list[PaperSource]) -> list[str | Image]:
+    """Look at photos from messages to choose the ones for the morning paper. Saves nothing.
+
+    photos: chat ids and ids of messages marked [photo] in paper_material, up to 30 in one call.
+    Each photo comes after a line with its chat id and message id. Pass the chosen one as photo
+    of the story in save_edition. How to choose is described in paper_material.
+    """
+    client, _ = await ready()
+    out: list[str | Image] = []
+    left = MAX_PREVIEWS
+    for src in photos:
+        ids = src.ids[:left]
+        if len(ids) < len(src.ids):
+            out.append(f"chat {src.chat_id}: {len(src.ids) - len(ids)} photos not shown, "
+                       f"{MAX_PREVIEWS} is the limit of one call")
+        if not ids:
+            continue
+        left -= len(ids)
+        try:
+            msgs = await client.get_messages(await resolve(str(src.chat_id)), ids=ids)
+            for mid, m in zip(ids, msgs):
+                data = await photo_bytes(client, m, PREVIEW_SIDE) if m else None
+                out.append(f"chat {src.chat_id}, id {mid}" + ("" if data else ": no photo"))
+                if data:
+                    out.append(Image(data=data, format="jpeg"))
+        except errors.FloodWaitError as e:
+            return [*out, flood(e)]
+        except (ValueError, errors.RPCError) as e:
+            out.append(f"chat {src.chat_id}: {e}")
+    return out or ["No photos asked for"]
+
+
+async def save_photos(stories: list[PaperStory]) -> list[str]:
+    """Downloads the photos chosen for the stories. Returns problems: the edition is saved without
+    the photos that failed."""
+    problems = []
+    for i, s in enumerate(stories, 1):
+        if s.photo is None:
+            continue
+        path = paper.photo_file(s.photo.chat_id, s.photo.id)
+        if path.exists():
+            continue
+        try:
+            client, _ = await ready()
+            m = await client.get_messages(await resolve(str(s.photo.chat_id)), ids=s.photo.id)
+            data = await photo_bytes(client, m, PAGE_SIDE) if m else None
+            if not data:
+                raise ValueError("this message has no photo")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        except Exception as e:  # a photo is never worth losing the edition
+            problems.append(f"story {i}: photo {s.photo.id} in chat {s.photo.chat_id}: {e}")
+    return problems
+
+
+class PaperPhoto(BaseModel):
+    chat_id: int = Field(description="chat id as in paper_photos")
+    id: int = Field(description="id of the message with the photo")
 
 
 class PaperTake(BaseModel):
@@ -772,6 +858,8 @@ class PaperStory(BaseModel):
     body: str = ""
     topic: str = Field("", description="a topic from the chat profile, shown above the headline")
     size: int = Field(1, description="1 small, 2 medium, 3 large")
+    photo: PaperPhoto | None = Field(None, description="for size 2 and 3: the photo behind the headline, "
+                                                       "chosen with paper_photos")
     urgent: bool = False
     until: str = Field("", description="for urgent stories: the date it stops mattering")
     sources: list[PaperSource] = []
@@ -780,15 +868,19 @@ class PaperStory(BaseModel):
     quotes: list[PaperQuote] = Field([], description="comments with the most reactions, read with read_comments")
 
 
-@mcp.tool(annotations=LOCAL_WRITE, structured_output=False)
+@mcp.tool(annotations=LOCAL_WRITE.model_copy(update={"openWorldHint": True}), structured_output=False)
 @expected_errors
 async def save_edition(stories: list[PaperStory], title: str = "") -> str:
-    """Save an edition of the morning paper written from paper_material. Writes only local files.
+    """Save an edition of the morning paper written from paper_material. Writes only local files;
+    the chosen photos are downloaded from Telegram.
     The user reads it with `tg-readonly-mcp paper`, which opens the page in the browser."""
+    no_photo = await save_photos(stories)
     eid, problems = paper.save_edition(title, [s.model_dump() for s in stories])
     msg = f"Saved edition {eid} with {len(stories)} stories. The user opens it with: tg-readonly-mcp paper"
     if problems:
         msg += "\nSources not found, left out:\n" + "\n".join(problems[:20])
+    if no_photo:
+        msg += "\nPhotos not downloaded, these stories are shown without one:\n" + "\n".join(no_photo)
     return msg
 
 

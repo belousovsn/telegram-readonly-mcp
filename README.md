@@ -60,7 +60,9 @@ The local archive is optional. Turn it on with `tg-readonly-mcp archive --days 3
 
 The morning paper is a page with the main stories of the last day from your chats, built from the local archive. Ask the assistant to make the paper. It reads the messages of the last 24 hours, groups them into 8 to 20 stories across chats and writes a headline, a short summary and key points for each. A story about the same news in three channels becomes one story. Each story lists the messages it is based on, with links to them in Telegram. Stories you need to act on soon, such as a sign-up with few places left, are listed at the top.
 
-When several channels see the same news differently, the story says how each of them sees it. For a large story the assistant also reads the comments under the most discussed post: the story says whether commenters agree or how they split, and quotes 2 to 4 comments with the most reactions. Comments are read with the `read_comments` tool, which works even if you are not in the channel's discussion group.
+When several channels see the same news differently, the story says how each of them sees it. For a story the assistant can also read the comments under its main post and quote the 1 to 3 comments with the most reactions. The number of comments doesn't matter: a post with 10 comments and a post with 1000 are treated the same. Comments are read with the `read_comments` tool, which works even if you are not in the channel's discussion group.
+
+For medium and large stories the assistant looks at the photos in their posts with the `paper_photos` tool and can choose one. The page then shows the headline on that photo. A story stays plain text when its photos show something else or have text, a logo or a chart on them. The chosen photos are saved in `~/.tg-readonly-mcp/paper_photos`, and a photo is deleted once none of the last 30 editions uses it.
 
 Run `tg-readonly-mcp paper` to open the page in the browser. It works on 127.0.0.1, so only your computer can open it, and it closes after 30 minutes without reading.
 

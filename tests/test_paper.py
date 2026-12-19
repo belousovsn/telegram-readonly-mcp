@@ -122,3 +122,29 @@ def test_edition_with_takes_and_quotes():
     q = s["quotes"][0]
     assert q["sender"] == "Иван" and q["reactions"] == 42 and q["url"] == "https://t.me/news/1?comment=501"
     assert s["discussion"] == "Большинство согласно"
+
+
+def test_edition_photos(monkeypatch):
+    fill([(NEWS, "News", "news", 1, 2, "новость")])
+    monkeypatch.setattr(paper, "KEPT_EDITIONS", 1)
+    paper.photos_dir().mkdir(parents=True)
+    paper.photo_file(NEWS, 1).write_bytes(b"jpeg")
+    story = {"headline": "A", "size": 2, "sources": [{"chat_id": NEWS, "ids": [1]}]}
+    eid, _ = paper.save_edition("", [{**story, "photo": {"chat_id": NEWS, "id": 1}},
+                                     {**story, "photo": {"chat_id": NEWS, "id": 2}}, {**story, "photo": None}])
+    assert [s["photo"] for s in paper.get_edition(eid)["stories"]] == [f"{NEWS}_1.jpg", "", ""]
+    paper.save_edition("", [story])  # the first edition is no longer kept, so its photo goes
+    assert not paper.photo_file(NEWS, 1).exists()
+    assert paper.get_edition(eid)["stories"][0]["photo"] == ""
+
+
+def test_photo_route_needs_the_token_and_a_photo_name():
+    from starlette.testclient import TestClient
+    paper.photos_dir().mkdir(parents=True)
+    paper.photo_file(NEWS, 1).write_bytes(b"jpeg")
+    web = TestClient(paper.app("secret", lambda: None), base_url="http://127.0.0.1")
+    assert web.get(f"/api/photo/{NEWS}_1.jpg").status_code == 403
+    r = web.get(f"/api/photo/{NEWS}_1.jpg?t=secret")
+    assert r.status_code == 200 and r.content == b"jpeg" and r.headers["content-type"] == "image/jpeg"
+    assert web.get(f"/api/photo/{NEWS}_2.jpg?t=secret").status_code == 404
+    assert web.get("/api/photo/..%5Cpaper_token.txt?t=secret").status_code == 404
